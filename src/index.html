@@ -15,10 +15,7 @@
 <div class="app">
   <div class="stage" id="stage">
     <div class="sky evening"></div><div class="sky night"></div><div class="sky morning"></div><div class="stars"></div><div class="orb"></div>
-    <div class="world" id="world">
-      <div class="road v" style="left:31%"></div><div class="road v" style="left:64%"></div>
-      <div class="road h" style="top:31%"></div><div class="road h" style="top:64%"></div>
-    </div>
+    <canvas id="town"></canvas>
     <svg id="threads" viewBox="0 0 100 62.5" preserveAspectRatio="none"></svg>
     <div class="clock" id="clock"></div>
     <div class="say" id="say" hidden><div class="from" id="sayFrom"></div><div id="sayText"></div></div>
@@ -48,12 +45,10 @@
 </div>
 <p id="note"></p>
 
+<?!= HtmlService.createHtmlOutputFromFile('town').getContent() ?>
 <script>
-  var MESSAGE_MS = 2400, TYPE_MS = 32, STAGE_H = 62.5, RING = { y: 46, ry: 7 }, SVG = 'http://www.w3.org/2000/svg';
+  var MESSAGE_MS = 2400, TYPE_MS = 32, STAGE_H = 62.5, RING = { y: 41, rx: 19, ry: 6 }, SLEEP_MS = 3400, THANKS_MS = 1900, SVG = 'http://www.w3.org/2000/svg';
   var COLORS = ['#4dd0e1', '#b388ff', '#ffb74d', '#ff8a80', '#a5d6a7'];
-  // Blocks of the town grid (column, row). Residents take the first ones; the rest are neighbours.
-  var PLOTS = [[-1, 0], [0, 0], [1, 1], [0, 1], [1, 0], [-1, 1], [0, -1], [1, -1], [-1, -1]];
-  var HOUSE = '<i class="b"></i><i class="r"></i><i class="l"><b></b><b></b></i><i class="f"><b></b><b></b></i><i class="s1"></i><i class="s2"></i><u></u>';
   var story = null, timers = [], typing = null, choice = {}, order = {};
   var $ = function (id) { return document.getElementById(id); };
 
@@ -74,14 +69,9 @@
   function resident(id) { return story.residents[order[id]]; }
   function part(kind, id) { return $(kind + '-' + order[id]); }
   function color(i) { return COLORS[i % COLORS.length]; }
-  // Where a house's roof appears on screen, in percent of the stage. Measured, because the town is in 3D.
-  function home(i) {
-    var box = $('stage').getBoundingClientRect(), at = $('house-' + i).querySelector('u').getBoundingClientRect();
-    return { x: ((at.left - box.left) / box.width) * 100, y: ((at.top - box.top) / box.height) * 100 };
-  }
   function seat(i) {
     var angle = -Math.PI / 2 + (2 * Math.PI * i) / story.residents.length;
-    return { x: 50 + 24 * Math.cos(angle), y: RING.y + RING.ry * Math.sin(angle) };
+    return { x: 50 + RING.rx * Math.cos(angle), y: RING.y + RING.ry * Math.sin(angle) };
   }
   function place(node, p) { node.style.left = p.x + '%'; node.style.top = p.y + '%'; }
   function curve(cls, a, b, lift, stroke) {
@@ -97,7 +87,8 @@
   function quiet() {
     clearInterval(typing);
     $('say').hidden = $('caption').hidden = true;
-    $('stage').querySelectorAll('.talk, .glow, .on').forEach(function (n) { n.classList.remove('talk', 'glow', 'on'); });
+    $('stage').querySelectorAll('.talk, .on').forEach(function (n) { n.classList.remove('talk', 'on'); });
+    Town.glow(null);
   }
   function type(node, text) {
     var shown = 0;
@@ -113,22 +104,15 @@
     clearInterval(typing);
     timers = []; choice = {};
     setScene('evening', '2030年 18:00');
-    document.querySelectorAll('.plot, .avatar, .name, .heart').forEach(function (n) { n.remove(); });
+    document.querySelectorAll('.avatar, .heart').forEach(function (n) { n.remove(); });
     $('threads').textContent = $('cards').textContent = $('log').textContent = $('result').textContent = '';
     $('say').hidden = $('caption').hidden = $('badge').hidden = true;
     $('sleep').disabled = false;
-    PLOTS.forEach(function (at, i) {
-      var plot = el('div', 'plot', '', $('world'));
-      plot.innerHTML = HOUSE;
-      plot.style.left = 50 + at[0] * 33.5 + '%'; plot.style.top = 50 + at[1] * 33.5 + '%';
-      if (i < story.residents.length) { plot.id = 'house-' + i; plot.style.setProperty('--c', color(i)); }
-    });
+    Town.reset(story.residents.map(function (r, i) { return { emoji: r.emoji, name: r.name, color: color(i) }; }));
     story.residents.forEach(function (r, i) {
       order[r.id] = i;
-      var p = home(i);
-      place(el('div', 'name', r.emoji + ' ' + r.name, $('stage')), p);
       var avatar = el('div', 'avatar', r.emoji, $('stage'));
-      avatar.id = 'avatar-' + i; avatar.style.setProperty('--c', color(i)); place(avatar, p);
+      avatar.id = 'avatar-' + i; avatar.style.setProperty('--c', color(i)); place(avatar, Town.roof(i));
       var card = el('div', 'card', '', $('cards'));
       card.style.setProperty('--c', color(i));
       el('b', '', r.emoji + ' ' + r.name, card); el('div', 'voice', '「' + r.voice + '」', card);
@@ -140,16 +124,19 @@
   function startNight() {
     $('sleep').disabled = true;
     setScene('night', '23:00');
-    svg('ellipse', { cx: 50, cy: (RING.y * STAGE_H) / 100, rx: 24, ry: (RING.ry * STAGE_H) / 100, class: 'ring' }, $('threads'));
+    Town.night();
+    // Residents walk home first; then their avatars rise from the roofs.
     later(function () {
+      svg('ellipse', { cx: 50, cy: (RING.y * STAGE_H) / 100, rx: RING.rx, ry: (RING.ry * STAGE_H) / 100, class: 'ring' }, $('threads'));
       story.residents.forEach(function (r, i) {
-        var from = home(i);
+        var from = Town.roof(i);
+        $('avatar-' + i).classList.add('up');
         place($('avatar-' + i), seat(i));
         curve('thread', from, seat(i), 3, color(i)).id = 'thread-' + i;
       });
-    }, 1200);
-    story.talk.forEach(function (line, n) { later(function () { speak(line, n); }, 3800 + n * MESSAGE_MS); });
-    later(startMorning, 3800 + story.talk.length * MESSAGE_MS + 800);
+    }, SLEEP_MS);
+    story.talk.forEach(function (line, n) { later(function () { speak(line, n); }, SLEEP_MS + 2600 + n * MESSAGE_MS); });
+    later(startMorning, SLEEP_MS + 2600 + story.talk.length * MESSAGE_MS + 800);
   }
 
   function speak(line, n) {
@@ -163,7 +150,7 @@
       var i = order[who.id];
       row.style.setProperty('--c', color(i));
       el('div', 'from', who.emoji + ' ' + who.name + ' の分身', row); el('div', '', line.text, row);
-      part('avatar', who.id).classList.add('talk'); part('house', who.id).classList.add('glow'); part('thread', who.id).classList.add('on');
+      part('avatar', who.id).classList.add('talk'); Town.glow(i); part('thread', who.id).classList.add('on');
       $('say').style.setProperty('--c', color(i));
       $('sayFrom').textContent = who.emoji + ' ' + who.name + ' の分身';
       type($('sayText'), line.text);
@@ -178,10 +165,11 @@
   function startMorning() {
     quiet();
     setScene('morning', '翌朝 6:00');
+    Town.morning();
     $('threads').textContent = $('plan').textContent = $('approvals').textContent = '';
-    story.residents.forEach(function (r, i) { place($('avatar-' + i), home(i)); });
+    story.residents.forEach(function (r, i) { $('avatar-' + i).classList.remove('up'); place($('avatar-' + i), Town.roof(i)); });
     story.plan.forEach(function (p, n) {
-      curve('arc', home(order[p.from]), home(order[p.to]), 9 + n * 5);
+      curve('arc', Town.roof(order[p.from]), Town.roof(order[p.to]), 9 + n * 5);
       var item = el('li', '', '', $('plan'));
       item.style.animationDelay = 0.6 + n * 0.35 + 's';
       el('span', 'when', p.when, item);
@@ -198,17 +186,37 @@
 
   function decide(id, joined) {
     choice[id] = joined;
-    part('house', id).classList.toggle('lit', joined);
+    Town.light(order[id], joined);
     part('who', id).className = 'who ' + (joined ? 'joined' : 'passed');
     var passed = story.residents.filter(function (r) { return choice[r.id] === false; });
     var all = story.residents.every(function (r) { return choice[r.id] === true; });
     $('result').textContent = passed.length
       ? passed[0].name + ' は見送りました。分身たちは今夜、別の案を相談します'
       : all ? '🤝 全員が参加。今日、この街がすこしやさしくなります' : '';
-    $('badge').hidden = !all;
-    // When everyone joins, the whole town lights up.
-    document.body.classList.toggle('done', all);
-    if (all) for (var k = 0; k < 14; k++) {
+    if (!all) return;
+    $('approvals').querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    later(function () { deliver(0); }, 1200);
+  }
+
+  // Plays the plan row by row: one resident walks to the other's house, then the next row starts.
+  function deliver(n) {
+    $('threads').textContent = '';
+    if (n === story.plan.length) return celebrate();
+    var p = story.plan[n], from = order[p.from], to = order[p.to];
+    $('clock').textContent = 'お届け ' + (n + 1) + ' / ' + story.plan.length;
+    $('caption').textContent = p.when + '　' + resident(p.from).emoji + ' → ' + resident(p.to).emoji + '　' + p.what;
+    $('caption').hidden = false;
+    curve('arc', Town.roof(from), Town.roof(to), 9);
+    Town.deliver(from, to, function () {
+      later(function () { Town.leave(from); deliver(n + 1); }, THANKS_MS);
+    });
+  }
+
+  function celebrate() {
+    Town.celebrate();
+    $('caption').hidden = true;
+    $('badge').hidden = false;
+    for (var k = 0; k < 14; k++) {
       var heart = el('div', 'heart', ['💛', '🧡', '✨'][k % 3], $('stage'));
       heart.style.left = 6 + Math.random() * 88 + '%'; heart.style.animationDelay = k * 0.16 + 's';
     }

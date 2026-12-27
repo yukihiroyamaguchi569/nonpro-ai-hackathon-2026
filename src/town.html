@@ -1,0 +1,262 @@
+<script>
+// Based on watakkie's prototype (ui-proposals/neighborhood-quest.html): an isometric toy town on a canvas.
+// Exposes one global, Town. Text is drawn with fillText only.
+var Town = (function () {
+  const canvas = document.getElementById('town'), ctx = canvas.getContext('2d');
+  // Streets run along these two lanes in both directions; every walk stays on them.
+  const LANES = [5.45, 8.55];
+  const SPOTS = [[8.55, 5.45], [5.45, 8.55], [5.45, 11.5], [8.55, 1.5], [2, 8.55], [12.5, 8.55], [8.55, 11.5], [5.45, 5.45]];
+  // Residents take the houses in this order. `way` leads from the door to the street.
+  const HOUSES = [
+    { x: 11.5, z: 11.95, roof: '#c77d69', way: [[12.25, 13.6], [8.55, 13.6]] },
+    { x: 10.45, z: 3.85, w: 1.6, d: 1.4, roof: '#7896a6', way: [[11.2, 5.4], [11.2, 5.45]] },
+    { x: 1.3, z: 10.3, roof: '#cfaa65', way: [[2.05, 11.95], [5.45, 11.95]] },
+    { x: 9.8, z: 0.8, w: 1.6, d: 1.5, roof: '#889d82', way: [[10.1, 2.55], [10.1, 5.45]] },
+    { x: 3.15, z: 0.85, roof: '#b4847c', way: [[4.3, 2.45], [4.3, 5.45]] }
+  ].map(h => Object.assign({ w: 1.45, d: 1.35 }, h));
+  const SHOP = { x: 0.7, z: 2.6, w: 2.8, d: 1.75 };
+  const TREES = [[.3, .4, 1.05], [2.65, .6, 1], [4.8, 1.2, .9], [.35, 2.1, .9], [9.1, .4, 1], [12.8, .65, 1.1], [13.2, 3.5, .85], [9.3, 4.8, 1], [.4, 9.25, .9],
+    [4.5, 9.4, 1], [.35, 13.3, 1], [4.5, 13.1, .85], [9.3, 9.45, .9], [12.8, 9.35, 1.05], [13.4, 11.2, 1], [1.3, .5, .9]];
+  const LAMPS = [[5.13, 4.9], [8.87, 5.1], [5.13, 9], [8.87, 8.9], [5.13, 12.6], [8.87, 12.6], [8.87, 1.6], [12.9, 8.9]];
+  const PASSERS = [{ color: '#b0809e', hair: '#543b36' }, { color: '#8b93b8', hair: '#8c5039' }];
+  const HAIR = ['#d5d2cc', '#3d4038', '#594f43', '#543b36', '#8c5039'];
+  // Color laid over the finished town, per scene: r, g, b, alpha.
+  const TINTS = { evening: [255, 120, 60, .2], night: [5, 8, 34, .84], morning: [255, 244, 205, .08] };
+  const HOME_SECONDS = 2.8, DELIVERY_SECONDS = 4.5, STROLL_PACE = .8;
+
+  let W = 1, H = 1, S = 1, OX = 0, OY = 0, DPR = 1, labels = [];
+  let people = [], tint = TINTS.evening.slice(), goal = TINTS.evening, glowing = null, thanked = null, lit = new Set(), allLit = false, names = [], glowColors = [];
+
+  // Everything is proportional to the width, so roof positions in percent never change.
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    W = r.width; H = r.height; DPR = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    S = W / 30; OX = W / 2; OY = H * .235;
+  }
+  const P = (x, z, h = 0) => [OX + (x - z) * S, OY + (x + z) * S * .49 - h * S * .83];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+
+  function poly(points, fill) {
+    ctx.beginPath(); points.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p)); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+  }
+  function tile(x, z, w, d, c, h = 0) { poly([P(x, z, h), P(x + w, z, h), P(x + w, z + d, h), P(x, z + d, h)], c); }
+  function line(a, b, c, w) { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.stroke(); }
+  function ellipse(x, y, rx, ry, c) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); }
+  function shade(hex, f) { const n = parseInt(hex.slice(1), 16); return 'rgb(' + [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(clamp(v * f, 0, 255))).join() + ')'; }
+  function box(x, z, w, d, h, c, base = 0) {
+    const b = P(x + w, z, base), cc = P(x + w, z + d, base), dd = P(x, z + d, base), t = base + h;
+    const A = P(x, z, t), B = P(x + w, z, t), C = P(x + w, z + d, t), D = P(x, z + d, t);
+    poly([b, cc, C, B], shade(c, .83)); poly([dd, cc, C, D], shade(c, .93)); poly([A, B, C, D], shade(c, 1.08));
+  }
+  function faceZ(x, z, w, h, base, c) { poly([P(x, z, base), P(x + w, z, base), P(x + w, z, base + h), P(x, z, base + h)], c); }
+  function faceX(x, z, d, h, base, c) { poly([P(x, z, base), P(x, z + d, base), P(x, z + d, base + h), P(x, z, base + h)], c); }
+  function halo(x, y, r, color, alpha) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, color); g.addColorStop(1, color + '00');
+    ctx.globalAlpha = alpha; ellipse(x, y, r, r, g); ctx.globalAlpha = 1;
+  }
+
+  const isLit = i => allLit || lit.has(i) || glowing === i;
+  function windows(o, on) {
+    const { x, z, w, d } = o, glass = on ? '#ffe27a' : '#8eb8c0', side = on ? '#ffd65c' : '#78a5b3', bar = Math.max(1, S * .025);
+    [x + .14, x + w - .52].forEach(wx => {
+      faceZ(wx, z + d + .004, .39, .39, .62, '#f0f6e7'); faceZ(wx + .035, z + d + .009, .32, .32, .655, glass);
+      line(P(wx + .195, z + d + .01, .66), P(wx + .195, z + d + .01, .98), '#f7f4e8', bar);
+    });
+    [z + .25, z + .78].forEach(wz => {
+      faceX(x + w + .005, wz, .43, .39, .65, '#f0f6e7'); faceX(x + w + .01, wz + .035, .36, .32, .685, side);
+      line(P(x + w + .012, wz + .215, .69), P(x + w + .012, wz + .215, 1.01), '#f7f4e8', bar);
+    });
+  }
+  function house(o, i) {
+    const { x, z, w, d, roof } = o, c = '#f6e8cc', b = 1.22, r = .64, ov = .12;
+    ellipse(...P(x + w * .55, z + d * .65), w * S * .83, d * S * .33, '#50654a20');
+    box(x - .08, z - .08, w + .16, d + .16, .1, '#c8c6ad'); box(x, z, w, d, 1.12, c, .1);
+    const a = P(x - ov, z - ov, b), bb = P(x + w + ov, z - ov, b), cc = P(x + w + ov, z + d + ov, b), dd = P(x - ov, z + d + ov, b);
+    const m = P(x + w / 2, z - ov, b + r), n = P(x + w / 2, z + d + ov, b + r);
+    poly([dd, cc, n], shade(c, .94)); poly([a, m, n, dd], shade(roof, 1.13)); poly([m, bb, cc, n], shade(roof, .94));
+    line(m, n, shade(roof, .75), Math.max(1, S * .045));
+    for (let k = 1; k < 5; k++) line([lerp(m[0], bb[0], k / 5), lerp(m[1], bb[1], k / 5)], [lerp(n[0], cc[0], k / 5), lerp(n[1], cc[1], k / 5)], shade(roof, .86), .7);
+    faceZ(x + w * .42, z + d + .01, .3, .65, .1, '#8e7459'); box(x + w * .42 - .03, z + d, .36, .17, .07, '#bbae96');
+    windows(o, isLit(i));
+    if (names[i]) labels.push({ p: P(x + w / 2, z + d / 2, b + r + .2), text: names[i] });
+  }
+  function shopWindow() {
+    const { x, z, w, d } = SHOP;
+    faceZ(x + .15, z + d + .01, w - .3, .73, .13, allLit ? '#ffe27a' : '#9dc4cc');
+    for (let i = 1; i < 4; i++) faceZ(x + .18 + (w - .35) * i / 4, z + d + .02, .045, .73, .13, '#f6f3df');
+    faceX(x + w, z + .2, d - .4, .65, .21, allLit ? '#ffd65c' : '#91b5c1');
+  }
+  function shop() {
+    const { x, z, w, d } = SHOP;
+    box(x, z, w, d, 1.35, '#f1dfbf'); box(x - .1, z - .1, w + .2, d + .2, .15, '#698c72', 1.35); box(x + .28, z + .23, w - .56, d - .46, .09, '#8caa8e', 1.5);
+    shopWindow();
+    faceZ(x + .1, z + d + .028, w - .2, .24, 1.01, '#5d8268');
+    for (let i = 0; i < 8; i++) tile(x + i * w / 8, z + d, w / 8, .26, i % 2 ? '#f7f0d9' : '#cf7863', .95);
+  }
+  function tree(x, z, s) {
+    const [px, py] = P(x, z), r = S * .3 * s, [cx, cy] = P(x, z, .83 * s);
+    ellipse(px + S * .08, py + S * .04, S * .25 * s, S * .12 * s, '#52684722');
+    box(x - .045 * s, z - .045 * s, .09 * s, .09 * s, .65 * s, '#9c795b');
+    for (const [dx, dy, f, col] of [[-.25, .12, .8, '#78a875'], [.26, .1, .76, '#719c6e'], [0, -.27, .88, '#94b884']]) {
+      const gx = cx + dx * r, gy = cy + dy * r, g = ctx.createRadialGradient(gx - r * .3, gy - r * .4, r * .06, gx, gy, r * f);
+      g.addColorStop(0, shade(col, 1.16)); g.addColorStop(1, shade(col, .91)); ellipse(gx, gy, r * f, r * f * .9, g);
+    }
+  }
+  function bench(x, z) { box(x, z, .65, .18, .07, '#a8875f', .19); box(x, z, .65, .045, .23, '#a8875f', .25); }
+  function lamp(x, z) { box(x - .025, z - .025, .05, .05, .85, '#657d70'); ellipse(...P(x, z, .91), S * .09, S * .09, '#fff2bf'); box(x - .07, z - .07, .14, .14, .04, '#637c6c', .96); }
+
+  function person(p) {
+    const [x, y] = P(p.x, p.z), f = S * 1.25, walk = p.path.length > 0;
+    const stride = walk ? Math.sin(p.phase) * f * .055 : 0, bob = walk ? Math.abs(Math.sin(p.phase)) * f * .035 : 0, sx = clamp(p.dx - p.dz, -1, 1);
+    ellipse(x, y + 1, f * .19, f * .075, '#46553d32');
+    line([x - f * .07, y - f * .19], [x - f * .09 + stride * sx, y - f * .015], '#50606a', f * .075);
+    line([x + f * .07, y - f * .19], [x + f * .09 - stride * sx, y - f * .015], '#50606a', f * .075);
+    ellipse(x, y - f * .3 - bob, f * .15, f * .2, p.color);
+    ellipse(x - f * .16 + stride * .55, y - f * .28 - bob, f * .051, f * .12, '#e2b38d'); ellipse(x + f * .16 - stride * .55, y - f * .28 - bob, f * .051, f * .12, '#e2b38d');
+    ellipse(x, y - f * .58 - bob, f * .155, f * .172, '#f0c39a'); ellipse(x, y - f * .69 - bob, f * .153, f * .095, p.hair);
+    ellipse(x - f * .055 + sx * .02 * f, y - f * .575 - bob, f * .015, f * .019, '#514038'); ellipse(x + f * .055 + sx * .02 * f, y - f * .575 - bob, f * .015, f * .019, '#514038');
+    if (p.parcel) { ellipse(x + f * .2, y - f * .25, f * .13, f * .14, '#f8e8d2'); line([x + f * .1, y - f * .37], [x + f * .3, y - f * .37], '#c3a479', 1.5); }
+    if (p.emoji) labels.push({ p: [x, y - f * .92], text: p.emoji, person: true });
+  }
+  function bubble([x, y], text, size, bg, ink) {
+    ctx.font = '800 ' + size + 'px "M PLUS Rounded 1c", "Hiragino Sans", sans-serif';
+    const w = ctx.measureText(text).width + size * 1.2, h = size * 1.65;
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h, w, h, h / 2.4); ctx.fill();
+    poly([[x - 4, y - 1], [x + 4, y - 1], [x, y + 5]], bg);
+    ctx.textAlign = 'center'; ctx.fillStyle = ink; ctx.fillText(text, x, y - h * .3);
+  }
+
+  function ground() {
+    ctx.save(); ctx.translate(...P(7.6, 7.6)); ctx.scale(1, .5); halo(0, 0, S * 15.5, '#101830', .6); ctx.restore();
+    box(-.15, -.15, 14.3, 14.3, .3, '#91a97e', -.3); tile(0, 0, 14, 14, '#b9ce9d');
+    for (let x = 0; x < 14; x++) for (let z = 0; z < 14; z++) {
+      if ((x >= 5 && x < 9) || (z >= 5 && z < 9)) tile(x, z, 1.01, 1.01, (x >= 6 && x < 8) || (z >= 6 && z < 8) ? '#a8aca2' : '#ddd8c5');
+      else if ((x + z) % 2 === 0) tile(x, z, 1, 1, '#b6cb99');
+    }
+    for (let k = 0; k < 14; k++) if (k < 5 || k >= 9) {
+      line(P(7, k + .13), P(7, k + .66), '#f7ecd3', Math.max(1, S * .028)); line(P(k + .13, 7), P(k + .66, 7), '#f7ecd3', Math.max(1, S * .028));
+    }
+    for (let k = 0; k < 5; k++) {
+      const a = 6.15 + k * .33;
+      tile(a, 5.25, .15, .45, '#fcf8e8'); tile(a, 8.35, .15, .45, '#fcf8e8'); tile(5.25, a, .45, .15, '#fcf8e8'); tile(8.35, a, .45, .15, '#fcf8e8');
+    }
+    // Park with a pond, then the garden of each house and its path to the street.
+    tile(9.13, 9.15, 4.5, 4.5, '#c3d8a5'); tile(9.25, 10.65, 4.25, .49, '#e6d7ae'); tile(9.3, 11.35, 1.45, 1.7, '#a5c7b2'); tile(9.44, 11.49, 1.17, 1.42, '#8eb9bd');
+    HOUSES.forEach(b => {
+      tile(b.x - .25, b.z - .25, b.w + .5, b.d + .5, '#d0dbb1');
+      const [a, c] = b.way;
+      tile(Math.min(a[0], c[0]) - .18, Math.min(a[1], c[1]) - .18, Math.abs(a[0] - c[0]) + .36, Math.abs(a[1] - c[1]) + .36, '#e0d3b4');
+    });
+    for (let i = 0; i < 15; i++) ellipse(...P(3.75 + (i % 5) * .19, 10.1 + (i % 3) * .28, .05), S * .07, S * .04, i % 2 ? '#7a9a58' : '#d8aa65');
+    for (let i = 0; i < 16; i++) ellipse(...P(11.2 + (i % 8) * .15, 9.5 + (i >> 3) * .19, .05), S * .07, S * .04, ['#fef2d0', '#df947c', '#f1c66f'][i % 3]);
+  }
+
+  // Lights go on after the tint, so they stay bright while the town is dark.
+  function lights() {
+    const night = clamp((tint[3] - .3) / .5, 0, 1);
+    if (night > 0) LAMPS.forEach(([x, z]) => {
+      const [gx, gy] = P(x, z), [lx, ly] = P(x, z, .91);
+      ctx.save(); ctx.translate(gx, gy); ctx.scale(1, .5); halo(0, 0, S * 1.7, '#ffc860', night * .5); ctx.restore();
+      halo(lx, ly, S * .8, '#ffe9a8', night * .9); ctx.globalAlpha = night; ellipse(lx, ly, S * .1, S * .1, '#fffbe6'); ctx.globalAlpha = 1;
+    });
+    HOUSES.forEach((b, i) => {
+      if (!isLit(i)) return;
+      const [x, y] = P(b.x + b.w / 2, b.z + b.d / 2, .7);
+      if (glowing === i) halo(x, y, S * 3.6, glowColors[i], .75);
+      halo(x, y, S * 2.4, '#ffcf5c', .6);
+      if (night > 0) windows(b, true);
+    });
+    if (allLit) { const [x, y] = P(SHOP.x + SHOP.w / 2, SHOP.z + SHOP.d, .5); halo(x, y, S * 2.4, '#ffcf5c', .6); }
+  }
+
+  function draw() {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H); labels = [];
+    ground();
+    const items = HOUSES.map((b, i) => [b.x + b.z + (b.w + b.d) / 2, () => house(b, i)]);
+    items.push([SHOP.x + SHOP.z + (SHOP.w + SHOP.d) / 2, shop], [22, () => bench(11.7, 10.2)]);
+    TREES.forEach(t => items.push([t[0] + t[1] + .1, () => tree(...t)]));
+    LAMPS.forEach(l => items.push([l[0] + l[1], () => lamp(...l)]));
+    people.forEach(p => { if (!p.hidden) items.push([p.x + p.z + .03, () => person(p)]); });
+    items.sort((a, b) => a[0] - b[0]).forEach(item => item[1]());
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = 'rgba(' + tint.map((v, i) => i < 3 ? Math.round(v) : v).join() + ')'; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+    lights();
+    ctx.globalAlpha = 1 - clamp(tint[3] - .3, 0, .5);
+    labels.forEach(l => bubble(l.p, l.text, Math.max(10, S * (l.person ? .5 : .43)), l.person ? '#fff8e2' : '#ffffffee', '#1f2933'));
+    ctx.globalAlpha = 1;
+    if (thanked !== null) { const b = HOUSES[thanked]; bubble(P(b.x + b.w / 2, b.z + b.d / 2, 3.1), '♥ ありがとう！', S * .85, '#ffe3ec', '#c2255c'); }
+  }
+
+  // Shortest way along the lanes between two points that are both on a lane.
+  function route(a, b) {
+    const onX = p => LANES.includes(p[0]), onZ = p => LANES.includes(p[1]);
+    if ((a[0] === b[0] && onX(a)) || (a[1] === b[1] && onZ(a))) return [b];
+    if (onX(a) && onZ(b)) return [[a[0], b[1]], b];
+    if (onZ(a) && onX(b)) return [[b[0], a[1]], b];
+    const axis = onX(a) ? 1 : 0;
+    const lane = LANES.slice().sort((p, q) => Math.abs(a[axis] - p) + Math.abs(b[axis] - p) - Math.abs(a[axis] - q) - Math.abs(b[axis] - q))[0];
+    return axis ? [[a[0], lane], [b[0], lane], b] : [[lane, a[1]], [lane, b[1]], b];
+  }
+  function length(points) { return points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]), 0); }
+  function walk(p, path, seconds, arrived) { p.pace = length([[p.x, p.z]].concat(path)) / seconds; p.path = path; p.arrived = arrived; p.strolling = false; }
+  function stroll(p, from) { p.x = from[0]; p.z = from[1]; p.path = []; p.pace = STROLL_PACE; p.arrived = null; p.strolling = true; p.hidden = p.parcel = false; }
+  function advance(p, dt) {
+    if (p.hidden) return;
+    if (!p.path.length && p.strolling) p.path = route([p.x, p.z], SPOTS[Math.floor(Math.random() * SPOTS.length)]);
+    let left = p.pace * dt;
+    while (p.path.length && left > 0) {
+      const [tx, tz] = p.path[0], dx = tx - p.x, dz = tz - p.z, dist = Math.hypot(dx, dz);
+      if (dist <= left) { p.x = tx; p.z = tz; p.path.shift(); left -= dist; }
+      else { p.dx = dx / dist; p.dz = dz / dist; p.x += p.dx * left; p.z += p.dz * left; left = 0; }
+    }
+    p.phase += dt * (p.strolling ? 8 : 14);
+    if (!p.path.length && p.arrived) { const done = p.arrived; p.arrived = null; done(); }
+  }
+
+  let prev = performance.now();
+  function frame(now) {
+    const dt = Math.min(.1, (now - prev) / 1000); prev = now;
+    tint = tint.map((v, i) => lerp(v, goal[i], 1 - Math.exp(-dt * 1.6)));
+    people.forEach(p => advance(p, dt));
+    draw(); requestAnimationFrame(frame);
+  }
+  new ResizeObserver(resize).observe(canvas); resize(); requestAnimationFrame(frame);
+
+  const houseOf = i => HOUSES[i % HOUSES.length];
+  return {
+    // Puts everyone back on the evening streets. residents: [{ emoji, name, color }]
+    reset(residents) {
+      names = residents.slice(0, HOUSES.length).map(r => r.emoji + ' ' + r.name);
+      glowColors = residents.map(r => r.color);
+      const cast = residents.map((r, i) => ({ emoji: r.emoji, color: r.color, hair: HAIR[i % HAIR.length] })).concat(PASSERS);
+      people = cast.map((c, i) => Object.assign({ phase: i * 2.1, dx: 0, dz: 1, house: houseOf(i) }, c));
+      people.forEach((p, i) => stroll(p, SPOTS[i % SPOTS.length]));
+      lit = new Set(); allLit = false; glowing = thanked = null; goal = TINTS.evening;
+    },
+    night() {
+      goal = TINTS.night;
+      people.forEach(p => {
+        const [door, street] = p.house.way;
+        walk(p, route([p.x, p.z], street).concat([door]), HOME_SECONDS, () => { p.hidden = true; });
+      });
+    },
+    morning() { goal = TINTS.morning; people.filter(p => !p.emoji).forEach(p => stroll(p, p.house.way[1])); },
+    glow(i) { glowing = i; },
+    light(i, on) { if (on) lit.add(i); else lit.delete(i); },
+    // Resident `from` walks to the house of `to`, who then says thank you.
+    deliver(from, to, done) {
+      const p = people[from], [door, street] = p.house.way, [toDoor, toStreet] = houseOf(to).way;
+      thanked = null; p.x = door[0]; p.z = door[1]; p.hidden = false; p.parcel = true;
+      walk(p, [street].concat(route(street, toStreet), [toDoor]), DELIVERY_SECONDS, () => { p.parcel = false; thanked = to % HOUSES.length; done(); });
+    },
+    leave(from) { people[from].hidden = true; thanked = null; },
+    celebrate() { allLit = true; people.filter(p => p.emoji).forEach(p => stroll(p, p.house.way[1])); },
+    // Top of a house in percent of the stage.
+    roof(i) { const b = houseOf(i), [x, y] = P(b.x + b.w / 2, b.z + b.d / 2, 1.9); return { x: x / W * 100, y: y / H * 100 }; }
+  };
+})();
+</script>
