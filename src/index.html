@@ -3,14 +3,15 @@
 <head>
 <base target="_top">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Yomogi&family=Yusei+Magic&display=swap" rel="stylesheet">
 <?!= HtmlService.createHtmlOutputFromFile('style').getContent() ?>
 </head>
 <body class="evening">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="rough" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter></svg>
 <header>
   <h1>🏘 ご近所分身会議</h1>
   <span class="tag">あなたが寝ている間に、街が助け合っていた</span>
-  <div class="steps glass"><span class="step evening">🌇 夕方</span><span class="step night">🌙 深夜</span><span class="step morning">🌅 朝</span></div>
+  <div class="steps"><span class="step evening">🌇 夕方</span><span class="step night">🌙 深夜</span><span class="step morning">🌅 朝</span></div>
 </header>
 <div class="app">
   <div class="stage" id="stage">
@@ -20,7 +21,7 @@
     <div class="say" id="say" hidden><div class="from" id="sayFrom"></div><div id="sayText"></div></div>
     <div class="caption" id="caption" hidden></div><div class="badge" id="badge" hidden>🤝 助け合い成立！</div>
   </div>
-  <div class="panel glass">
+  <div class="panel paper">
     <section class="for-evening">
       <h2>2030年、この街の 3 人</h2>
       <p class="sub">頼むのが苦手な人たちです（すべて架空の人物）</p>
@@ -47,7 +48,7 @@
 <?!= HtmlService.createHtmlOutputFromFile('assets').getContent() ?>
 <?!= HtmlService.createHtmlOutputFromFile('town').getContent() ?>
 <script>
-  var MESSAGE_MS = 2400, TYPE_MS = 32, STAGE_H = 56.25, RING = { y: 23, rx: 26, ry: 6.5 }, SLEEP_MS = 3400, THANKS_MS = 1900, SVG = 'http://www.w3.org/2000/svg';
+  var MESSAGE_MS = 2400, TYPE_MS = 32, STAGE_H = 56.25, RING = { y: 25.5, rx: 26, ry: 5.5 }, SLEEP_MS = 3400, THANKS_MS = 1900, SVG = 'http://www.w3.org/2000/svg';
   var COLORS = ['#4dd0e1', '#b388ff', '#ffb74d', '#ff8a80', '#a5d6a7'];
   var story = null, timers = [], typing = null, choice = {}, order = {};
   var $ = function (id) { return document.getElementById(id); };
@@ -111,7 +112,9 @@
     Town.reset(story.residents.map(function (r, i) { return { emoji: r.emoji, name: r.name, color: color(i) }; }));
     story.residents.forEach(function (r, i) {
       order[r.id] = i;
-      var avatar = el('div', 'avatar', r.emoji, $('stage'));
+      var ghost = GHOST_PICTURES[i], avatar = el('div', ghost ? 'avatar drawn' : 'avatar', ghost ? '' : r.emoji, $('stage'));
+      if (ghost) avatar.style.setProperty('--ghost', 'url(' + ghost + ')');
+      avatar.classList.toggle('flip', seat(i).x > 51);
       avatar.id = 'avatar-' + i; avatar.style.setProperty('--c', color(i)); place(avatar, Town.roof(i));
       var card = el('div', 'card', '', $('cards'));
       card.style.setProperty('--c', color(i));
