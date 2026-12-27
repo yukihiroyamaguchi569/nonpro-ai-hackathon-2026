@@ -14,9 +14,8 @@
 </header>
 <div class="app">
   <div class="stage" id="stage">
-    <div class="sky evening"></div><div class="sky night"></div><div class="sky morning"></div><div class="stars"></div><div class="orb"></div>
-    <canvas id="town"></canvas>
-    <svg id="threads" viewBox="0 0 100 62.5" preserveAspectRatio="none"></svg>
+    <canvas id="town"></canvas><div class="stars"></div><div class="orb"></div>
+    <svg id="threads" viewBox="0 0 100 56.25" preserveAspectRatio="none"></svg>
     <div class="clock" id="clock"></div>
     <div class="say" id="say" hidden><div class="from" id="sayFrom"></div><div id="sayText"></div></div>
     <div class="caption" id="caption" hidden></div><div class="badge" id="badge" hidden>🤝 助け合い成立！</div>
@@ -45,9 +44,10 @@
 </div>
 <p id="note"></p>
 
+<?!= HtmlService.createHtmlOutputFromFile('assets').getContent() ?>
 <?!= HtmlService.createHtmlOutputFromFile('town').getContent() ?>
 <script>
-  var MESSAGE_MS = 2400, TYPE_MS = 32, STAGE_H = 62.5, RING = { y: 41, rx: 19, ry: 6 }, SLEEP_MS = 3400, THANKS_MS = 1900, SVG = 'http://www.w3.org/2000/svg';
+  var MESSAGE_MS = 2400, TYPE_MS = 32, STAGE_H = 56.25, RING = { y: 23, rx: 26, ry: 6.5 }, SLEEP_MS = 3400, THANKS_MS = 1900, SVG = 'http://www.w3.org/2000/svg';
   var COLORS = ['#4dd0e1', '#b388ff', '#ffb74d', '#ff8a80', '#a5d6a7'];
   var story = null, timers = [], typing = null, choice = {}, order = {};
   var $ = function (id) { return document.getElementById(id); };
@@ -70,7 +70,7 @@
   function part(kind, id) { return $(kind + '-' + order[id]); }
   function color(i) { return COLORS[i % COLORS.length]; }
   function seat(i) {
-    var angle = -Math.PI / 2 + (2 * Math.PI * i) / story.residents.length;
+    var angle = (Math.PI * 5) / 6 - (2 * Math.PI * i) / story.residents.length;
     return { x: 50 + RING.rx * Math.cos(angle), y: RING.y + RING.ry * Math.sin(angle) };
   }
   function place(node, p) { node.style.left = p.x + '%'; node.style.top = p.y + '%'; }
