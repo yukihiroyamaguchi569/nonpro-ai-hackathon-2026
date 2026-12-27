@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { rowsToScenario, DEFAULT_ROWS, MAX_TEXT } = require('../src/Scenario.js');
+const { rowsToScenario, feasiblePlans, planChanges, DEFAULT_ROWS, MAX_TEXT } = require('../src/Scenario.js');
 
 const residents = [
   ['a', '👵', 'Aさん', 'need', 'offer', 'voice'],
@@ -59,4 +59,33 @@ test('throws when the story cannot be played', () => {
   assert.throws(() => rowsToScenario(rows({ talk: [] })), /会話が空/);
   assert.throws(() => rowsToScenario(rows({ plan: [['a', 'a', 'x', '']] })), /プランが空/);
   assert.throws(() => rowsToScenario({}), /2 人以上/);
+});
+
+test('feasiblePlans keeps only rows whose two residents both joined, in order', () => {
+  const { plan: story } = rowsToScenario(DEFAULT_ROWS);
+  assert.deepStrictEqual(feasiblePlans(story, ['tanaka', 'sota', 'suzuki']), story);
+  assert.deepStrictEqual(feasiblePlans(story, ['sota', 'suzuki']), [story[0]]);
+  assert.deepStrictEqual(feasiblePlans(story, ['tanaka', 'sota']), [story[1], story[2]]);
+  assert.deepStrictEqual(feasiblePlans(story, ['tanaka', 'suzuki']), []);
+  assert.deepStrictEqual(feasiblePlans(story, []), []);
+  assert.deepStrictEqual(feasiblePlans(story, ['ghost', 'sota']), []);
+});
+
+test('planChanges lists what each resident receives and gives', () => {
+  const { plan: story } = rowsToScenario(DEFAULT_ROWS);
+  const changes = planChanges(story);
+  assert.deepStrictEqual(changes.tanaka, { receives: [{ what: story[1].what, from: 'sota' }], gives: [{ what: story[2].what, to: 'sota' }] });
+  assert.deepStrictEqual(changes.sota.receives.map((c) => c.from), ['suzuki', 'tanaka']);
+  assert.deepStrictEqual(changes.suzuki, { receives: [], gives: [{ what: story[0].what, to: 'sota' }] });
+  assert.deepStrictEqual(Object.keys(planChanges([story[0]])).sort(), ['sota', 'suzuki']);
+  assert.deepStrictEqual(planChanges([]), {});
+});
+
+// index.html prints the source of these functions into the page, where nothing else from this file exists.
+test('the functions shared with the page work from their source alone', () => {
+  [feasiblePlans, planChanges].forEach((fn) => {
+    const copy = new Function('return ' + fn.toString())();
+    assert.deepStrictEqual(copy([{ from: 'a', to: 'b', what: 'x' }], ['a', 'b']), fn([{ from: 'a', to: 'b', what: 'x' }], ['a', 'b']));
+    assert.ok(!fn.toString().includes('</script'));
+  });
 });

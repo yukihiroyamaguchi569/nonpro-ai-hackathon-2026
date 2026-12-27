@@ -64,4 +64,22 @@ function rowsToScenario(rows) {
   return { residents: residents, talk: talk, plan: plan };
 }
 
-if (typeof module !== 'undefined') module.exports = { rowsToScenario, DEFAULT_ROWS, SHEETS, SYSTEM_SPEAKER, MAX_TEXT };
+// Pure: the plan rows that still work when only `joinedIds` take part, in the original order.
+// index.html prints this source into the page, so it must not use anything outside itself.
+function feasiblePlans(plan, joinedIds) {
+  return plan.filter(function (item) { return joinedIds.includes(item.from) && joinedIds.includes(item.to); });
+}
+
+// Pure: what each resident receives and gives in the plan rows that ran. Residents without a row are left out.
+// Printed into the page like feasiblePlans.
+function planChanges(plan) {
+  const changes = {};
+  const of = function (id) { return changes[id] || (changes[id] = { receives: [], gives: [] }); };
+  plan.forEach(function (item) {
+    of(item.to).receives.push({ what: item.what, from: item.from });
+    of(item.from).gives.push({ what: item.what, to: item.to });
+  });
+  return changes;
+}
+
+if (typeof module !== 'undefined') module.exports = { rowsToScenario, feasiblePlans, planChanges, DEFAULT_ROWS, SHEETS, SYSTEM_SPEAKER, MAX_TEXT };

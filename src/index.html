@@ -24,7 +24,7 @@
   <div class="panel paper">
     <section class="for-evening">
       <h2>2030年、この街の 3 人</h2>
-      <p class="sub">頼むのが苦手な人たちです（すべて架空の人物）</p>
+      <p class="sub">頼むのが苦手な人たちです（すべて架空の人物）。分身は、本人のつぶやきや予定から困りごとに気づく想定です（今回は台本で再現）</p>
       <div id="cards"></div>
       <button id="sleep" disabled>🌙 街を眠らせる</button>
     </section>
@@ -39,6 +39,7 @@
       <ol class="plan" id="plan"></ol>
       <div id="approvals"></div>
       <p id="result"></p>
+      <div id="changes"></div>
       <button id="again" class="quiet">もう一度、夕方に戻す</button>
     </section>
   </div>
@@ -48,9 +49,12 @@
 <?!= HtmlService.createHtmlOutputFromFile('assets').getContent() ?>
 <?!= HtmlService.createHtmlOutputFromFile('town').getContent() ?>
 <script>
+<?!= feasiblePlans.toString() ?>
+<?!= planChanges.toString() ?>
+
   var MESSAGE_MS = 2400, TYPE_MS = 32, STAGE_H = 56.25, RING = { y: 25.5, rx: 26, ry: 5.5 }, SLEEP_MS = 3400, THANKS_MS = 1900, SVG = 'http://www.w3.org/2000/svg';
   var COLORS = ['#4dd0e1', '#b388ff', '#ffb74d', '#ff8a80', '#a5d6a7'];
-  var story = null, shop = true, loadedKey = '', timers = [], typing = null, choice = {}, order = {};
+  var story = null, shop = true, loadedKey = '', timers = [], typing = null, choice = {}, order = {}, runs = [];
   var $ = function (id) { return document.getElementById(id); };
 
   // All text goes through textContent, so sheet content is never read as HTML.
@@ -76,6 +80,7 @@
     img.src = src; img.alt = '';
     return img;
   }
+  function shortName(r) { return r.name.split('（')[0]; }
   function part(kind, id) { return $(kind + '-' + order[id]); }
   function color(i) { return COLORS[i % COLORS.length]; }
   function seat(i) {
@@ -116,7 +121,7 @@
     timers = []; choice = {};
     setScene('evening', '2030年 18:00');
     document.querySelectorAll('.avatar, .heart').forEach(function (n) { n.remove(); });
-    $('threads').textContent = $('cards').textContent = $('log').textContent = $('result').textContent = '';
+    $('threads').textContent = $('cards').textContent = $('log').textContent = $('result').textContent = $('changes').textContent = '';
     $('say').hidden = $('caption').hidden = $('badge').hidden = true;
     $('sleep').disabled = false;
     Town.reset(story.residents.map(function (r, i) { return { emoji: r.emoji, name: r.name, color: color(i) }; }));
@@ -180,6 +185,7 @@
     quiet();
     setScene('morning', '翌朝 6:00');
     Town.morning();
+    $('plan').hidden = $('approvals').hidden = false;
     $('threads').textContent = $('plan').textContent = $('approvals').textContent = '';
     story.residents.forEach(function (r, i) { $('avatar-' + i).classList.remove('up'); place($('avatar-' + i), Town.roof(i)); });
     story.plan.forEach(function (p, n) {
@@ -202,22 +208,29 @@
     choice[id] = joined;
     Town.light(order[id], joined);
     part('who', id).className = 'who ' + (joined ? 'joined' : 'passed');
-    var passed = story.residents.filter(function (r) { return choice[r.id] === false; });
-    var all = story.residents.every(function (r) { return choice[r.id] === true; });
-    $('result').textContent = passed.length
-      ? passed[0].name + ' は見送りました。分身たちは今夜、別の案を相談します'
-      : all ? '🤝 全員が参加。今日、この街がすこしやさしくなります' : '';
-    if (!all) return;
+    var passed = story.residents.filter(function (r) { return choice[r.id] === false; }).map(shortName).join('と');
+    if (Object.keys(choice).length < story.residents.length) {
+      $('result').textContent = passed ? passed + 'は見送りました。ほかの人の返事を待っています' : '';
+      return;
+    }
     $('approvals').querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    runs = feasiblePlans(story.plan, story.residents.map(function (r) { return r.id; }).filter(function (key) { return choice[key]; }));
+    story.plan.forEach(function (p, n) { $('plan').children[n].classList.toggle('dropped', !runs.includes(p)); });
+    if (!runs.length) {
+      $('threads').textContent = '';
+      $('result').textContent = '今回は成立しませんでした。分身たちは今夜、別の案を相談します';
+      return;
+    }
+    $('result').textContent = passed ? passed + 'は今回は見送り。残りの人で、できる助け合いだけ進めます' : '🤝 全員が参加。今日、この街がすこしやさしくなります';
     later(function () { deliver(0); }, 1200);
   }
 
-  // Plays the plan row by row: one resident walks to the other's house, then the next row starts.
+  // Plays the rows everyone involved agreed to: one resident walks to the other's house, then the next row starts.
   function deliver(n) {
     $('threads').textContent = '';
-    if (n === story.plan.length) return celebrate();
-    var p = story.plan[n], from = order[p.from], to = order[p.to];
-    $('clock').textContent = 'お届け ' + (n + 1) + ' / ' + story.plan.length;
+    if (n === runs.length) return celebrate();
+    var p = runs[n], from = order[p.from], to = order[p.to];
+    $('clock').textContent = 'お届け ' + (n + 1) + ' / ' + runs.length;
     $('caption').textContent = p.when + '　';
     $('caption').append(icon(resident(p.from), FACE_PICTURES), ' → ', icon(resident(p.to), FACE_PICTURES), '　' + p.what);
     $('caption').hidden = false;
@@ -229,13 +242,30 @@
 
   function celebrate() {
     $('threads').textContent = '';
-    Town.celebrate();
+    var away = story.residents.filter(function (r) { return !choice[r.id]; });
+    Town.celebrate(away.map(function (r) { return order[r.id]; }));
+    $('badge').textContent = away.length ? '🤝 助け合い ' + runs.length + ' 件成立' : '🤝 助け合い成立！';
+    $('result').textContent = $('result').textContent.replace('進めます', '進めました');
     $('caption').hidden = true;
     $('badge').hidden = false;
+    showChanges();
     for (var k = 0; k < 14; k++) {
       var heart = el('div', 'heart', ['💛', '🧡', '✨'][k % 3], $('stage'));
       heart.style.left = 6 + Math.random() * 88 + '%'; heart.style.animationDelay = k * 0.16 + 's';
     }
+  }
+
+  // Replaces the plan with what tomorrow brings to each resident.
+  function showChanges() {
+    var changes = planChanges(runs);
+    $('plan').hidden = $('approvals').hidden = true;
+    el('h3', '', Object.keys(changes).length + ' 人の明日が、こう変わります', $('changes'));
+    story.residents.filter(function (r) { return changes[r.id]; }).forEach(function (r) {
+      var row = el('div', 'change', '', $('changes')), mine = changes[r.id];
+      el('b', '', ' ' + shortName(r), row).prepend(icon(r, FACE_PICTURES));
+      mine.receives.forEach(function (c) { el('div', '', 'もらう: ' + c.what + '（' + shortName(resident(c.from)) + 'から）', row); });
+      mine.gives.forEach(function (c) { el('div', '', 'わたす: ' + c.what + '（' + shortName(resident(c.to)) + 'へ）', row); });
+    });
   }
 
   $('sleep').onclick = startNight;
