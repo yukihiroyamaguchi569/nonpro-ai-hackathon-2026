@@ -15,21 +15,18 @@
   .app { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; max-width: 1500px; margin: 0 auto; padding: 0 18px 20px; align-items: start; }
   @media (max-width: 860px) { .app { grid-template-columns: 1fr; } }
 
-  .stage { position: relative; aspect-ratio: 16 / 10; border-radius: 24px; overflow: hidden; container-type: inline-size;
+  .stage { position: relative; aspect-ratio: 16 / 9; border-radius: 24px; overflow: hidden; container-type: inline-size;
     border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
   .stage > * { position: absolute; }
-  .sky, .stars, #threads { inset: 0; width: 100%; height: 100%; transition: opacity 2.5s; }
-  .sky.evening { background: linear-gradient(#2b2a6b, #7a4d8f 42%, #f08a5d 72%, #ffd27a); }
-  .sky.night { background: linear-gradient(#030513, #0c1440 60%, #27306e); opacity: 0; }
-  .sky.morning { background: linear-gradient(#5b8fe0, #ffc48a 58%, #ffeab8); opacity: 0; }
-  .stars { opacity: 0; }
+  .stars, #threads { inset: 0; width: 100%; height: 100%; transition: opacity 2.5s; }
+  .stars { opacity: 0; clip-path: polygon(0 0, 80% 0, 74% 8%, 62% 7%, 55% 12%, 40% 13%, 33% 21%, 19% 28%, 14% 22%, 5% 24%, 0 32%); }
   .stars::before, .stars::after { content: ''; position: absolute; inset: 0; background-image: radial-gradient(#fff 1px, transparent 1.6px); background-size: 97px 71px; animation: twinkle 3s ease-in-out infinite alternate; }
   .stars::after { background-size: 139px 113px; background-position: 40px 30px; animation-duration: 4.3s; animation-delay: -2s; }
   @keyframes twinkle { from { opacity: .2; } to { opacity: 1; } }
-  body.night .sky.night, body.night .stars, body.morning .sky.morning { opacity: 1; }
-  .orb { width: 8cqw; aspect-ratio: 1; border-radius: 50%; left: 78%; top: 24%; background: #ffb35c; box-shadow: 0 0 8cqw 2cqw rgba(255,160,80,.8); transition: left 2.5s, top 2.5s, background-color 2.5s, box-shadow 2.5s; }
-  body.night .orb { left: 86%; top: 6%; background: #f6f2d0; box-shadow: 0 0 6cqw 1cqw rgba(246,242,208,.5), inset -1.6cqw -1cqw 0 rgba(150,150,130,.35); }
-  body.morning .orb { left: 46%; top: 12%; background: #fff3bf; box-shadow: 0 0 16cqw 8cqw rgba(255,230,150,.9); }
+  body.night .stars { opacity: 1; }
+  .orb { width: 6cqw; aspect-ratio: 1; border-radius: 50%; left: 19%; top: 14%; background: #ffb35c; box-shadow: 0 0 8cqw 2cqw rgba(255,160,80,.8); transition: left 2.5s, top 2.5s, background-color 2.5s, box-shadow 2.5s; }
+  body.night .orb { left: 6%; top: 12%; background: #f6f2d0; box-shadow: 0 0 6cqw 1cqw rgba(246,242,208,.5), inset -1.6cqw -1cqw 0 rgba(150,150,130,.35); }
+  body.morning .orb { left: 27%; top: 5%; background: #fff3bf; box-shadow: 0 0 10cqw 4cqw rgba(255,236,160,.8); }
 
   #town { inset: 0; width: 100%; height: 100%; }
   #threads path, #threads ellipse { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
@@ -49,10 +46,10 @@
   .stage .avatar.talk { opacity: 1; scale: 1.2; }
   .avatar.talk::after { content: ''; position: absolute; inset: -4%; border-radius: 50%; border: .35cqw solid var(--c); animation: ripple 1.2s ease-out infinite; }
   @keyframes ripple { to { transform: scale(1.8); opacity: 0; } }
-  .say { z-index: 1; top: 3%; left: 54%; translate: -50% 0; width: max-content; max-width: 56%; padding: .5em 1.2em .7em; border-radius: 18px; background: rgba(8, 12, 34, .84); color: #fff;
+  .say { z-index: 1; bottom: 4%; left: 50%; translate: -50% 0; width: max-content; max-width: 56%; padding: .5em 1.2em .7em; border-radius: 18px; background: rgba(8, 12, 34, .84); color: #fff;
     border: 2px solid var(--c); box-shadow: 0 0 3cqw var(--c); font-size: clamp(14px, 2.4cqw, 24px); font-weight: 800; }
   .say .from { color: var(--c); font-size: .62em; }
-  .caption { top: 6%; left: 57%; translate: -50% 0; width: max-content; max-width: 68%; padding: 6px 22px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: max(13px, 2.1cqw); letter-spacing: .08em; animation: in .6s; }
+  .caption { bottom: 6%; left: 50%; translate: -50% 0; width: max-content; max-width: 68%; padding: 6px 22px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: max(13px, 2.1cqw); letter-spacing: .08em; animation: in .6s; }
   .clock { top: 4%; left: 3%; padding: 0 16px; border-radius: 12px; background: rgba(0,0,0,.45); color: #fff; font-size: max(13px, 2.3cqw); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
   .badge { top: 30%; left: 50%; translate: -50% -50%; padding: .25em 1.1em; border-radius: 999px; color: #3b2a1a; font-size: 4.6cqw; font-weight: 800; white-space: nowrap;
     background: linear-gradient(110deg, #ffcf5c 30%, #fff6d6 50%, #ffcf5c 70%); background-size: 250% 100%; box-shadow: 0 0 6cqw rgba(255,207,92,.95); animation: pop .6s, shine 2.2s linear infinite; }
