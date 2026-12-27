@@ -7,6 +7,11 @@ var Town = (function () {
   const picture = new Image(), sheet = new Image();
   picture.src = TOWN_PICTURE; sheet.src = PEOPLE_PICTURE;
 
+  const nightImage = new Image(), dawnImage = new Image();
+  nightImage.src = NIGHT_PICTURE;
+  dawnImage.src = DAWN_PICTURE;
+  let nightMix = 0, dawnMix = 0;
+
   // Cut-outs in the people sheet: x, y, width, height. The first three are residents, the last two passers-by.
   const SPRITES = [[55, 110, 310, 545], [490, 88, 310, 565], [905, 95, 320, 562], [1315, 96, 330, 558], [1750, 100, 335, 555]].map(r => r.map(v => v * .4));
   const PERSON_HEIGHT = .135;
@@ -15,10 +20,11 @@ var Town = (function () {
   // Residents take the houses in this order; the grocery is only lit at the end unless a fourth resident lives there.
   const HOUSES = [
     { label: [.115, .405], top: [.12, .42], center: [.12, .54], door: [.148, .73], windows: [[.045, .585], [.134, .49], [.141, .605], [.092, .585]] },
-    { label: [.885, .085], top: [.9, .12], center: [.91, .24], door: [.905, .405], windows: [[.9, .31], [.942, .3], [.93, .18], [.934, .13]] },
-    { label: [.503, .345], top: [.5, .28], center: [.5, .42], door: [.553, .55], windows: [[.455, .305], [.522, .277], [.47, .47], [.51, .49], [.548, .45], [.444, .46]] },
+    { label: [.87, .18], top: [.9, .12], center: [.91, .24], door: [.905, .405], windows: [[.9, .31], [.942, .3], [.93, .18], [.934, .13]] },
+    { label: [.503, .395], top: [.5, .28], center: [.5, .42], door: [.553, .55], windows: [[.455, .305], [.522, .277], [.47, .47], [.51, .49], [.548, .45], [.444, .46]] },
     { label: [.28, .33], top: [.27, .32], center: [.3, .5], door: [.295, .66], windows: [[.26, .54], [.292, .53], [.335, .51], [.241, .535]] }
   ];
+  const MARKET_DOOR = HOUSES[3].door;
   const LAMPS = [[.25, .69], [.576, .79], [.831, .368]];
   const HOMES_X = [.24, .74, .46, .62, .36];
   // Colors laid over the picture, per scene: r, g, b, alpha at the top, then the same at the bottom.
@@ -64,7 +70,9 @@ var Town = (function () {
       h.windows.forEach(p => halo(shadeCtx, p, .045, '#000000', .9));
     });
     shadeCtx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1 - nightMix;
     ctx.drawImage(shade, 0, 0, W, H);
+    ctx.globalAlpha = 1;
   }
   function lights() {
     const night = nightness();
@@ -81,7 +89,9 @@ var Town = (function () {
     ctx.fillStyle = '#755e4440'; ctx.beginPath(); ctx.ellipse(x, y + 1, w * .32, h * .065, 0, 0, Math.PI * 2); ctx.fill();
     ctx.save(); ctx.translate(x, y - (moving ? Math.abs(Math.sin(p.phase)) * h * .06 : 0)); ctx.scale(p.dir, 1); ctx.rotate(moving ? Math.sin(p.phase) * .05 : 0);
     ctx.drawImage(sheet, ...r, -w / 2, -h, w, h); ctx.restore();
-    if (p.emoji) labels.push({ p: [p.x, p.y + p.lane - PERSON_HEIGHT - .02], text: p.emoji, size: .017 });
+    if (p.cargo) {
+      labels.push({ p: [p.x, p.y + p.lane - PERSON_HEIGHT - .02], text: p.cargo, size: .029 });
+    } else if (p.emoji) labels.push({ p: [p.x, p.y + p.lane - PERSON_HEIGHT - .02], text: p.emoji, size: .017 });
   }
   function bubble(p, text, size, bg, ink) {
     const y = p[1] * H;
@@ -96,14 +106,39 @@ var Town = (function () {
     if (!picture.complete || !sheet.complete) return;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.drawImage(picture, 0, 0, W, H);
-    labels = names.map((text, i) => ({ p: HOUSES[i].label, text: text, size: .0165 }));
+    // Keep the produce stand in place across lighting changes.
+    if (dawnMix > .001 && dawnImage.naturalWidth) {
+      ctx.globalAlpha = dawnMix;
+      ctx.drawImage(dawnImage, 0, 0, W, H);
+      // Follow the edges of the crates so the sunrise shadows remain on the pavement.
+      ctx.save();
+      ctx.scale(W / 1600, H / 900);
+      ctx.beginPath();
+      ctx.moveTo(701, 399);
+      ctx.lineTo(857, 381);
+      ctx.lineTo(857, 501);
+      ctx.lineTo(756, 525);
+      ctx.lineTo(750, 535);
+      ctx.lineTo(712, 535);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(picture, 0, 0, 1600, 900);
+      ctx.restore();
+    }
+    if (nightMix > .001 && nightImage.naturalWidth) {
+      ctx.globalAlpha = nightMix;
+      ctx.drawImage(nightImage, 0, 0, W, H);
+    }
+    ctx.globalAlpha = 1;
+    labels = names.map((text, i) => ({ p: HOUSES[i].label, text: W < 660 ? text.split('（')[0] : text, size: .017 }));
     people.filter(p => !p.hidden).sort((a, b) => a.y + a.lane - b.y - b.lane).forEach(person);
-    darkness();
+    if (nightMix < .99) darkness();
     lights();
-    ctx.globalAlpha = 1 - nightness() * .45;
+    ctx.globalAlpha = 1;
+    if (thanked !== null) labels.splice(thanked, 1);
     labels.forEach(l => bubble(l.p, l.text, Math.max(10, W * l.size), '#fffdf2', '#4a3320'));
     ctx.globalAlpha = 1;
-    if (thanked !== null) bubble([HOUSES[thanked].label[0], Math.max(.16, HOUSES[thanked].label[1] - .07)], '♥ ありがとう！', W * .032, '#ffe3ec', '#c2255c');
+    if (thanked !== null) bubble([HOUSES[thanked].label[0], Math.max(.15, HOUSES[thanked].label[1] - .12)], '♥ ありがとう！', W * .032, '#ffe3ec', '#c2255c');
   }
 
   function streetAt(x) {
@@ -127,6 +162,11 @@ var Town = (function () {
   }
   function advance(p, dt) {
     if (p.hidden) return;
+    if (p.pause > 0) {
+      p.pause -= dt;
+      if (p.pause <= 0) p.resume();
+      return;
+    }
     if (!p.path.length && p.strolling) p.path = along(p.x, Math.max(.08, Math.min(.92, p.around + (p.x > p.around ? -.13 : .13))));
     let left = p.pace * dt;
     while (p.path.length && left > 0) {
@@ -142,7 +182,10 @@ var Town = (function () {
   let prev = performance.now();
   function frame(now) {
     const dt = Math.min(.1, (now - prev) / 1000); prev = now;
-    tint = tint.map((v, i) => v + (goal[i] - v) * (1 - Math.exp(-dt * 1.6)));
+    const fade = 1 - Math.exp(-dt * 1.6);
+    nightMix += (Number(goal === TINTS.night && nightImage.naturalWidth > 0) - nightMix) * fade;
+    dawnMix += (Number(goal === TINTS.morning) - dawnMix) * fade;
+    tint = tint.map((v, i) => v + (goal[i] - v) * fade);
     people.forEach(p => advance(p, dt));
     draw(); requestAnimationFrame(frame);
   }
@@ -165,13 +208,40 @@ var Town = (function () {
     glow(i) { glowing = i; },
     light(i, on) { if (on) lit.add(i); else lit.delete(i); },
     // Resident `from` walks to the house of `to`, who then says thank you.
-    deliver(from, to, done) {
+    deliver(from, to, done, what = "") {
       const p = people[from], start = p.house.door, end = houseOf(to).door;
       thanked = null; [p.x, p.y] = start; p.hidden = false;
-      walk(p, [streetAt(start[0])].concat(along(start[0], end[0]), [end]), DELIVERY_SECONDS, () => { thanked = to % HOUSES.length; done(); });
+      const vegetables = p.hasVegetables;
+      const arrive = () => {
+        if (what.includes('野菜')) people[to].hasVegetables = true;
+        if (what.includes('牛乳')) p.hasVegetables = false;
+        thanked = to % HOUSES.length;
+        p.cargo = null;
+        done();
+      };
+      const route = (a, b) => [streetAt(a[0]), ...along(a[0], b[0]), b];
+      if (!what.includes('牛乳')) {
+        p.cargo = what.includes('野菜') ? '🥕🥬' : what.includes('英会話') ? '📖' : '📦';
+        walk(p, route(start, end), DELIVERY_SECONDS, arrive);
+        return;
+      }
+      p.cargo = vegetables ? '🥬' : null;
+      walk(p, route(start, MARKET_DOOR), DELIVERY_SECONDS * .6, () => {
+        p.cargo = '🛒 買い物中';
+        p.pause = 1;
+        p.resume = () => {
+          p.cargo = vegetables ? '🥛🥬' : '🥛';
+          walk(p, route(MARKET_DOOR, end), DELIVERY_SECONDS * .4, arrive);
+        };
+      });
     },
     leave(from) { people[from].hidden = true; thanked = null; },
     celebrate() { goal = TINTS.done; allLit = true; people.forEach((p, i) => { if (p.emoji) stroll(p, HOMES_X[i % HOMES_X.length]); }); },
+    // Route endpoints sit clear of the nameplates.
+    anchor(i) {
+      const [x, y] = houseOf(i).label;
+      return { x: x * 100, y: Math.max(4, y * 100 - 14) };
+    },
     // Top of a house in percent of the stage.
     roof(i) { const [x, y] = houseOf(i).top; return { x: x * 100, y: y * 100 }; }
   };

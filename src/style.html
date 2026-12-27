@@ -26,7 +26,7 @@
   body.night .stars { opacity: 1; }
   .orb { width: 6cqw; aspect-ratio: 1; border-radius: 50%; left: 19%; top: 14%; background: #ffb35c; box-shadow: 0 0 8cqw 2cqw rgba(255,160,80,.8); transition: left 2.5s, top 2.5s, background-color 2.5s, box-shadow 2.5s; }
   body.night .orb { left: 6%; top: 12%; background: #f6f2d0; box-shadow: 0 0 6cqw 1cqw rgba(246,242,208,.5), inset -1.6cqw -1cqw 0 rgba(150,150,130,.35); }
-  body.morning .orb { left: 27%; top: 5%; background: #fff3bf; box-shadow: 0 0 10cqw 4cqw rgba(255,236,160,.8); }
+  body.morning .orb { opacity: 0; }
 
   #town { inset: 0; width: 100%; height: 100%; }
   #threads path, #threads ellipse { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
@@ -66,7 +66,7 @@
   .sub { margin: 0 0 12px; color: var(--mute); font-size: 14px; }
   .card { border-left: 6px solid var(--c); border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; background: rgba(160,170,220,.13); font-size: 14px; box-shadow: -8px 0 18px -10px var(--c); }
   .card b { font-size: 16px; } .card .voice { color: var(--mute); }
-  .label { display: inline-block; min-width: 5em; color: var(--mute); font-size: 12px; }
+  .label { display: inline-block; min-width: 5em; margin-right: .8em; color: var(--mute); font-size: 12px; }
   button { font: inherit; font-weight: 800; padding: 10px 22px; border: 0; border-radius: 999px; background: linear-gradient(#ffd97a, #ffb13d); color: #3b2a1a; cursor: pointer; }
   button.quiet { background: rgba(140,150,200,.25); color: var(--ink); font-weight: 500; }
   button:disabled { opacity: .45; cursor: default; }
@@ -87,4 +87,21 @@
   .who.joined { font-weight: 800; } .who.joined span::after { content: ' ✓'; color: #e8590c; } .who.passed { opacity: .5; }
   #result { font-weight: 800; min-height: 1.6em; margin: 12px 0; }
   #note { text-align: center; color: var(--mute); font-size: 12px; margin: 0 0 16px; }
+  .panel, .stage { min-width: 0; }
+  .who button { white-space: nowrap; }
+  @media (max-width: 600px) {
+    header { gap: 6px; padding: 8px; }
+    h1 { font-size: 19px; }
+    .tag { display: none; }
+    .steps { font-size: 12px; gap: 2px; }
+    .step { padding: 3px 6px; }
+    .app { padding: 0 6px 12px; gap: 10px; }
+    .panel { padding: 12px; }
+    .who { flex-wrap: wrap; gap: 4px; }
+    .who span { flex-basis: 100%; }
+    .who button { flex: 1; }
+    .say, .caption { box-sizing: border-box; max-width: 96%; padding: 4px 9px; font-size: 12px; line-height: 1.35; bottom: 2%; }
+    .say .from { font-size: 10px; }
+    .clock { padding: 0 6px; font-size: 11px; }
+  }
 </style>
