@@ -1,0 +1,13 @@
+# secrets
+.env
+.env.*
+.dev.vars
+.clasprc.json
+creds.json
+
+# dependencies and build output
+node_modules/
+dist/
+
+# OS
+.DS_Store
