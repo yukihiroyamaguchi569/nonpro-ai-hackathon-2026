@@ -68,6 +68,14 @@
   }
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
   function resident(id) { return story.residents[order[id]]; }
+  // The drawn icon of a resident, or the emoji when there is no picture.
+  function icon(r, pictures) {
+    var src = pictures[order[r.id]];
+    if (!src) return document.createTextNode(r.emoji);
+    var img = el('img', 'icon');
+    img.src = src; img.alt = '';
+    return img;
+  }
   function part(kind, id) { return $(kind + '-' + order[id]); }
   function color(i) { return COLORS[i % COLORS.length]; }
   function seat(i) {
@@ -120,7 +128,7 @@
       avatar.id = 'avatar-' + i; avatar.style.setProperty('--c', color(i)); place(avatar, Town.roof(i));
       var card = el('div', 'card', '', $('cards'));
       card.style.setProperty('--c', color(i));
-      el('b', '', r.emoji + ' ' + r.name, card); el('div', 'voice', '「' + r.voice + '」', card);
+      el('b', '', ' ' + r.name, card).prepend(icon(r, FACE_PICTURES)); el('div', 'voice', '「' + r.voice + '」', card);
       el('span', 'label', '困りごと', el('div', '', '', card)).after(r.need);
       el('span', 'label', 'できること', el('div', '', '', card)).after(r.offer);
     });
@@ -154,10 +162,11 @@
     if (who) {
       var i = order[who.id];
       row.style.setProperty('--c', color(i));
-      el('div', 'from', who.emoji + ' ' + who.name + ' の分身', row); el('div', '', line.text, row);
+      el('div', 'from', ' ' + who.name + ' の分身', row).prepend(icon(who, GHOST_PICTURES)); el('div', '', line.text, row);
       part('avatar', who.id).classList.add('talk'); Town.glow(i); part('thread', who.id).classList.add('on');
       $('say').style.setProperty('--c', color(i));
-      $('sayFrom').textContent = who.emoji + ' ' + who.name + ' の分身';
+      $('sayFrom').textContent = ' ' + who.name + ' の分身';
+      $('sayFrom').prepend(icon(who, GHOST_PICTURES));
       type($('sayText'), line.text);
       $('say').hidden = false;
     } else {
@@ -178,12 +187,12 @@
       var item = el('li', '', '', $('plan'));
       item.style.animationDelay = 0.6 + n * 0.35 + 's';
       el('span', 'when', p.when, item);
-      el('span', '', resident(p.from).emoji + ' → ' + resident(p.to).emoji + '　' + p.what, item);
+      el('span', '', '', item).append(icon(resident(p.from), FACE_PICTURES), ' → ', icon(resident(p.to), FACE_PICTURES), '　' + p.what);
     });
     story.residents.forEach(function (r) {
       var row = el('div', 'who', '', $('approvals'));
       row.id = 'who-' + order[r.id];
-      el('span', '', r.emoji + ' ' + r.name, row);
+      el('span', '', ' ' + r.name, row).prepend(icon(r, FACE_PICTURES));
       el('button', '', '参加する', row).onclick = function () { decide(r.id, true); };
       el('button', 'quiet', '見送る', row).onclick = function () { decide(r.id, false); };
     });
