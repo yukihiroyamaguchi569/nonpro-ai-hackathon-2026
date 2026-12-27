@@ -2,24 +2,30 @@
 <html lang="ja">
 <head>
 <base target="_top">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
 <?!= HtmlService.createHtmlOutputFromFile('style').getContent() ?>
 </head>
-<body class="day">
+<body class="evening">
 <header>
   <h1>🏘 ご近所分身会議</h1>
   <span class="tag">あなたが寝ている間に、街が助け合っていた</span>
-  <div class="steps"><span class="step day">☀ 昼</span><span class="step night">🌙 夜</span><span class="step morning">🌅 朝</span></div>
+  <div class="steps glass"><span class="step evening">🌇 夕方</span><span class="step night">🌙 深夜</span><span class="step morning">🌅 朝</span></div>
 </header>
 <div class="app">
   <div class="stage" id="stage">
-    <div class="sky day"></div><div class="sky night"></div><div class="sky morning"></div><div class="stars"></div>
-    <div class="hill a"></div><div class="hill b"></div>
+    <div class="sky evening"></div><div class="sky night"></div><div class="sky morning"></div><div class="stars"></div><div class="orb"></div>
+    <div class="world" id="world">
+      <div class="road v" style="left:31%"></div><div class="road v" style="left:64%"></div>
+      <div class="road h" style="top:31%"></div><div class="road h" style="top:64%"></div>
+    </div>
     <svg id="threads" viewBox="0 0 100 62.5" preserveAspectRatio="none"></svg>
-    <div class="clock" id="clock"></div><div class="orb" id="orb"></div>
-    <div class="caption" id="caption" hidden></div><div class="say" id="say" hidden></div><div class="badge" id="badge" hidden>🤝 助け合い成立！</div>
+    <div class="clock" id="clock"></div>
+    <div class="say" id="say" hidden><div class="from" id="sayFrom"></div><div id="sayText"></div></div>
+    <div class="caption" id="caption" hidden></div><div class="badge" id="badge" hidden>🤝 助け合い成立！</div>
   </div>
-  <div class="panel">
-    <section class="for-day">
+  <div class="panel glass">
+    <section class="for-evening">
       <h2>2030年、この街の 3 人</h2>
       <p class="sub">頼むのが苦手な人たちです（すべて架空の人物）</p>
       <div id="cards"></div>
@@ -36,16 +42,19 @@
       <ol class="plan" id="plan"></ol>
       <div id="approvals"></div>
       <p id="result"></p>
-      <button id="again" class="sub2">もう一度、昼に戻す</button>
+      <button id="again" class="quiet">もう一度、夕方に戻す</button>
     </section>
   </div>
 </div>
 <p id="note"></p>
 
 <script>
-  var MESSAGE_MS = 2000, STAGE_H = 62.5, SVG = 'http://www.w3.org/2000/svg';
+  var MESSAGE_MS = 2400, TYPE_MS = 32, STAGE_H = 62.5, RING = { y: 46, ry: 7 }, SVG = 'http://www.w3.org/2000/svg';
   var COLORS = ['#4dd0e1', '#b388ff', '#ffb74d', '#ff8a80', '#a5d6a7'];
-  var story = null, timers = [], choice = {}, order = {};
+  // Blocks of the town grid (column, row). Residents take the first ones; the rest are neighbours.
+  var PLOTS = [[-1, 0], [0, 0], [1, 1], [0, 1], [1, 0], [-1, 1], [0, -1], [1, -1], [-1, -1]];
+  var HOUSE = '<i class="b"></i><i class="r"></i><i class="l"><b></b><b></b></i><i class="f"><b></b><b></b></i><i class="s1"></i><i class="s2"></i><u></u>';
+  var story = null, timers = [], typing = null, choice = {}, order = {};
   var $ = function (id) { return document.getElementById(id); };
 
   // All text goes through textContent, so sheet content is never read as HTML.
@@ -56,58 +65,72 @@
     if (parent) parent.appendChild(node);
     return node;
   }
+  function svg(tag, attrs, parent) {
+    var node = document.createElementNS(SVG, tag);
+    Object.keys(attrs).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+    return parent.appendChild(node);
+  }
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
   function resident(id) { return story.residents[order[id]]; }
   function part(kind, id) { return $(kind + '-' + order[id]); }
-  // Positions are percentages of the stage: at home above the house, or in the meeting circle in the sky.
-  function home(i) { return { x: ((i + 0.5) / story.residents.length) * 100, y: 50 }; }
+  function color(i) { return COLORS[i % COLORS.length]; }
+  // Where a house's roof appears on screen, in percent of the stage. Measured, because the town is in 3D.
+  function home(i) {
+    var box = $('stage').getBoundingClientRect(), at = $('house-' + i).querySelector('u').getBoundingClientRect();
+    return { x: ((at.left - box.left) / box.width) * 100, y: ((at.top - box.top) / box.height) * 100 };
+  }
   function seat(i) {
     var angle = -Math.PI / 2 + (2 * Math.PI * i) / story.residents.length;
-    return { x: 50 + 24 * Math.cos(angle), y: 42 + 9 * Math.sin(angle) };
+    return { x: 50 + 24 * Math.cos(angle), y: RING.y + RING.ry * Math.sin(angle) };
   }
   function place(node, p) { node.style.left = p.x + '%'; node.style.top = p.y + '%'; }
-  function curve(cls, a, b, lift, color) {
-    var path = document.createElementNS(SVG, 'path');
+  function curve(cls, a, b, lift, stroke) {
     var y = function (p) { return (p.y * STAGE_H) / 100; };
-    path.setAttribute('d', 'M' + a.x + ',' + y(a) + ' Q' + (a.x + b.x) / 2 + ',' + (Math.min(y(a), y(b)) - lift) + ' ' + b.x + ',' + y(b));
-    path.setAttribute('class', cls);
-    if (color) path.style.stroke = color;
-    return $('threads').appendChild(path);
+    var d = 'M' + a.x + ',' + y(a) + ' Q' + (a.x + b.x) / 2 + ',' + (Math.min(y(a), y(b)) - lift) + ' ' + b.x + ',' + y(b);
+    var path = svg('path', { d: d, class: cls }, $('threads'));
+    if (stroke) { path.style.stroke = stroke; path.style.color = stroke; }
+    // A spark that runs along the line while it is lit.
+    svg('animateMotion', { dur: '1.1s', repeatCount: 'indefinite', path: d }, svg('circle', { r: 0.9, fill: '#fff', class: 'spark' }, $('threads')));
+    return path;
   }
-  function setScene(scene, clock, orb) {
-    document.body.className = scene;
-    $('clock').textContent = clock;
-    $('orb').textContent = orb;
-  }
+  function setScene(scene, clock) { document.body.className = scene; $('clock').textContent = clock; }
   function quiet() {
+    clearInterval(typing);
     $('say').hidden = $('caption').hidden = true;
-    story.residents.forEach(function (r, i) {
-      $('avatar-' + i).classList.remove('talk'); $('house-' + i).classList.remove('glow');
-      var thread = $('thread-' + i); if (thread) thread.classList.remove('on');
-    });
+    $('stage').querySelectorAll('.talk, .glow, .on').forEach(function (n) { n.classList.remove('talk', 'glow', 'on'); });
+  }
+  function type(node, text) {
+    var shown = 0;
+    node.textContent = '';
+    typing = setInterval(function () {
+      node.textContent = text.slice(0, ++shown);
+      if (shown >= text.length) clearInterval(typing);
+    }, TYPE_MS);
   }
 
-  function renderDay() {
+  function renderEvening() {
     timers.forEach(clearTimeout);
+    clearInterval(typing);
     timers = []; choice = {};
-    setScene('day', '2030年 ある日の 22:00', '🌇');
-    $('stage').querySelectorAll('.house, .avatar, .heart').forEach(function (n) { n.remove(); });
+    setScene('evening', '2030年 18:00');
+    document.querySelectorAll('.plot, .avatar, .name, .heart').forEach(function (n) { n.remove(); });
     $('threads').textContent = $('cards').textContent = $('log').textContent = $('result').textContent = '';
     $('say').hidden = $('caption').hidden = $('badge').hidden = true;
     $('sleep').disabled = false;
+    PLOTS.forEach(function (at, i) {
+      var plot = el('div', 'plot', '', $('world'));
+      plot.innerHTML = HOUSE;
+      plot.style.left = 50 + at[0] * 33.5 + '%'; plot.style.top = 50 + at[1] * 33.5 + '%';
+      if (i < story.residents.length) { plot.id = 'house-' + i; plot.style.setProperty('--c', color(i)); }
+    });
     story.residents.forEach(function (r, i) {
       order[r.id] = i;
-      var color = COLORS[i % COLORS.length];
-      var house = el('div', 'house', '', $('stage'));
-      house.id = 'house-' + i; house.style.left = home(i).x + '%'; house.style.setProperty('--c', color);
-      el('div', 'roof', '', house);
-      var wall = el('div', 'wall', '', house);
-      el('div', 'win', '', wall); el('div', 'win', '', wall);
-      el('div', 'name', r.emoji + ' ' + r.name, house);
+      var p = home(i);
+      place(el('div', 'name', r.emoji + ' ' + r.name, $('stage')), p);
       var avatar = el('div', 'avatar', r.emoji, $('stage'));
-      avatar.id = 'avatar-' + i; avatar.style.setProperty('--c', color); place(avatar, home(i));
+      avatar.id = 'avatar-' + i; avatar.style.setProperty('--c', color(i)); place(avatar, p);
       var card = el('div', 'card', '', $('cards'));
-      card.style.setProperty('--c', color);
+      card.style.setProperty('--c', color(i));
       el('b', '', r.emoji + ' ' + r.name, card); el('div', 'voice', '「' + r.voice + '」', card);
       el('span', 'label', '困りごと', el('div', '', '', card)).after(r.need);
       el('span', 'label', 'できること', el('div', '', '', card)).after(r.offer);
@@ -116,28 +139,34 @@
 
   function startNight() {
     $('sleep').disabled = true;
-    setScene('night', '深夜', '🌙');
+    setScene('night', '23:00');
+    svg('ellipse', { cx: 50, cy: (RING.y * STAGE_H) / 100, rx: 24, ry: (RING.ry * STAGE_H) / 100, class: 'ring' }, $('threads'));
     later(function () {
       story.residents.forEach(function (r, i) {
+        var from = home(i);
         place($('avatar-' + i), seat(i));
-        curve('thread', { x: home(i).x, y: 58 }, seat(i), 2, COLORS[i % COLORS.length]).id = 'thread-' + i;
+        curve('thread', from, seat(i), 3, color(i)).id = 'thread-' + i;
       });
-    }, 900);
-    story.talk.forEach(function (line, n) { later(function () { speak(line); }, 3200 + n * MESSAGE_MS); });
-    later(startMorning, 3200 + story.talk.length * MESSAGE_MS + 600);
+    }, 1200);
+    story.talk.forEach(function (line, n) { later(function () { speak(line, n); }, 3800 + n * MESSAGE_MS); });
+    later(startMorning, 3800 + story.talk.length * MESSAGE_MS + 800);
   }
 
-  function speak(line) {
+  function speak(line, n) {
     quiet();
+    // The night runs from 23:00 to 5:30 while the avatars talk.
+    var minutes = 23 * 60 + Math.round((n * 390) / story.talk.length);
+    $('clock').textContent = ('0' + (Math.floor(minutes / 60) % 24)).slice(-2) + ':' + ('0' + (minutes % 60)).slice(-2);
     var who = resident(line.speaker);
     var row = el('div', who ? 'line' : 'line system', who ? '' : line.text, $('log'));
     if (who) {
-      var i = order[who.id], p = seat(i);
-      row.style.setProperty('--c', COLORS[i % COLORS.length]);
+      var i = order[who.id];
+      row.style.setProperty('--c', color(i));
       el('div', 'from', who.emoji + ' ' + who.name + ' の分身', row); el('div', '', line.text, row);
       part('avatar', who.id).classList.add('talk'); part('house', who.id).classList.add('glow'); part('thread', who.id).classList.add('on');
-      $('say').textContent = line.text;
-      place($('say'), { x: Math.max(25, Math.min(75, p.x)), y: p.y - 12 });
+      $('say').style.setProperty('--c', color(i));
+      $('sayFrom').textContent = who.emoji + ' ' + who.name + ' の分身';
+      type($('sayText'), line.text);
       $('say').hidden = false;
     } else {
       $('caption').textContent = line.text;
@@ -148,12 +177,13 @@
 
   function startMorning() {
     quiet();
-    setScene('morning', '翌朝 6:00', '🌅');
+    setScene('morning', '翌朝 6:00');
     $('threads').textContent = $('plan').textContent = $('approvals').textContent = '';
     story.residents.forEach(function (r, i) { place($('avatar-' + i), home(i)); });
     story.plan.forEach(function (p, n) {
-      curve('arc', { x: home(order[p.from]).x, y: 60 }, { x: home(order[p.to]).x, y: 60 }, 12 + n * 7);
+      curve('arc', home(order[p.from]), home(order[p.to]), 9 + n * 5);
       var item = el('li', '', '', $('plan'));
+      item.style.animationDelay = 0.6 + n * 0.35 + 's';
       el('span', 'when', p.when, item);
       el('span', '', resident(p.from).emoji + ' → ' + resident(p.to).emoji + '　' + p.what, item);
     });
@@ -162,7 +192,7 @@
       row.id = 'who-' + order[r.id];
       el('span', '', r.emoji + ' ' + r.name, row);
       el('button', '', '参加する', row).onclick = function () { decide(r.id, true); };
-      el('button', 'sub2', '見送る', row).onclick = function () { decide(r.id, false); };
+      el('button', 'quiet', '見送る', row).onclick = function () { decide(r.id, false); };
     });
   }
 
@@ -176,19 +206,21 @@
       ? passed[0].name + ' は見送りました。分身たちは今夜、別の案を相談します'
       : all ? '🤝 全員が参加。今日、この街がすこしやさしくなります' : '';
     $('badge').hidden = !all;
-    if (all) for (var k = 0; k < 12; k++) {
-      var heart = el('div', 'heart', k % 3 ? '💛' : '🧡', $('stage'));
-      heart.style.left = 8 + Math.random() * 84 + '%'; heart.style.animationDelay = k * 0.18 + 's';
+    // When everyone joins, the whole town lights up.
+    document.body.classList.toggle('done', all);
+    if (all) for (var k = 0; k < 14; k++) {
+      var heart = el('div', 'heart', ['💛', '🧡', '✨'][k % 3], $('stage'));
+      heart.style.left = 6 + Math.random() * 88 + '%'; heart.style.animationDelay = k * 0.16 + 's';
     }
   }
 
   $('sleep').onclick = startNight;
-  $('again').onclick = renderDay;
+  $('again').onclick = renderEvening;
   google.script.run
     .withSuccessHandler(function (result) {
       story = result.scenario;
       $('note').textContent = result.source === 'sheet' ? '台本はスプレッドシートから読んでいます' : '見本の台本で動いています';
-      renderDay();
+      renderEvening();
     })
     .withFailureHandler(function (error) { $('note').textContent = '読み込めませんでした: ' + error.message; })
     .getScenario();
