@@ -1,5 +1,5 @@
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('index')
+  return HtmlService.createTemplateFromFile('index').evaluate()
     .setTitle('ご近所分身会議')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
