@@ -259,7 +259,7 @@
   function showChanges() {
     var changes = planChanges(runs);
     $('plan').hidden = $('approvals').hidden = true;
-    el('h3', '', '3 人の明日が、こう変わります'.replace('3', Object.keys(changes).length), $('changes'));
+    el('h3', '', Object.keys(changes).length + ' 人の明日が、こう変わります', $('changes'));
     story.residents.filter(function (r) { return changes[r.id]; }).forEach(function (r) {
       var row = el('div', 'change', '', $('changes')), mine = changes[r.id];
       el('b', '', ' ' + shortName(r), row).prepend(icon(r, FACE_PICTURES));
