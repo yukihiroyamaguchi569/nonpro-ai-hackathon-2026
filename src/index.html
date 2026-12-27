@@ -39,6 +39,7 @@
       <ol class="plan" id="plan"></ol>
       <div id="approvals"></div>
       <p id="result"></p>
+      <div id="changes"></div>
       <button id="again" class="quiet">もう一度、夕方に戻す</button>
     </section>
   </div>
@@ -49,6 +50,7 @@
 <?!= HtmlService.createHtmlOutputFromFile('town').getContent() ?>
 <script>
 <?!= feasiblePlans.toString() ?>
+<?!= planChanges.toString() ?>
 
   var MESSAGE_MS = 2400, TYPE_MS = 32, STAGE_H = 56.25, RING = { y: 25.5, rx: 26, ry: 5.5 }, SLEEP_MS = 3400, THANKS_MS = 1900, SVG = 'http://www.w3.org/2000/svg';
   var COLORS = ['#4dd0e1', '#b388ff', '#ffb74d', '#ff8a80', '#a5d6a7'];
@@ -119,7 +121,7 @@
     timers = []; choice = {};
     setScene('evening', '2030年 18:00');
     document.querySelectorAll('.avatar, .heart').forEach(function (n) { n.remove(); });
-    $('threads').textContent = $('cards').textContent = $('log').textContent = $('result').textContent = '';
+    $('threads').textContent = $('cards').textContent = $('log').textContent = $('result').textContent = $('changes').textContent = '';
     $('say').hidden = $('caption').hidden = $('badge').hidden = true;
     $('sleep').disabled = false;
     Town.reset(story.residents.map(function (r, i) { return { emoji: r.emoji, name: r.name, color: color(i) }; }));
@@ -183,6 +185,7 @@
     quiet();
     setScene('morning', '翌朝 6:00');
     Town.morning();
+    $('plan').hidden = $('approvals').hidden = false;
     $('threads').textContent = $('plan').textContent = $('approvals').textContent = '';
     story.residents.forEach(function (r, i) { $('avatar-' + i).classList.remove('up'); place($('avatar-' + i), Town.roof(i)); });
     story.plan.forEach(function (p, n) {
@@ -245,10 +248,24 @@
     $('result').textContent = $('result').textContent.replace('進めます', '進めました');
     $('caption').hidden = true;
     $('badge').hidden = false;
+    showChanges();
     for (var k = 0; k < 14; k++) {
       var heart = el('div', 'heart', ['💛', '🧡', '✨'][k % 3], $('stage'));
       heart.style.left = 6 + Math.random() * 88 + '%'; heart.style.animationDelay = k * 0.16 + 's';
     }
+  }
+
+  // Replaces the plan with what tomorrow brings to each resident.
+  function showChanges() {
+    var changes = planChanges(runs);
+    $('plan').hidden = $('approvals').hidden = true;
+    el('h3', '', '3 人の明日が、こう変わります'.replace('3', Object.keys(changes).length), $('changes'));
+    story.residents.filter(function (r) { return changes[r.id]; }).forEach(function (r) {
+      var row = el('div', 'change', '', $('changes')), mine = changes[r.id];
+      el('b', '', ' ' + shortName(r), row).prepend(icon(r, FACE_PICTURES));
+      mine.receives.forEach(function (c) { el('div', '', 'もらう: ' + c.what + '（' + shortName(resident(c.from)) + 'から）', row); });
+      mine.gives.forEach(function (c) { el('div', '', 'わたす: ' + c.what + '（' + shortName(resident(c.to)) + 'へ）', row); });
+    });
   }
 
   $('sleep').onclick = startNight;
