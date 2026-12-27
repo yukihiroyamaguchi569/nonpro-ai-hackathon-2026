@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { rowsToScenario, DEFAULT_ROWS, MAX_TEXT } = require('../src/Scenario.js');
+const { rowsToScenario, feasiblePlans, DEFAULT_ROWS, MAX_TEXT } = require('../src/Scenario.js');
 
 const residents = [
   ['a', '👵', 'Aさん', 'need', 'offer', 'voice'],
@@ -59,4 +59,14 @@ test('throws when the story cannot be played', () => {
   assert.throws(() => rowsToScenario(rows({ talk: [] })), /会話が空/);
   assert.throws(() => rowsToScenario(rows({ plan: [['a', 'a', 'x', '']] })), /プランが空/);
   assert.throws(() => rowsToScenario({}), /2 人以上/);
+});
+
+test('feasiblePlans keeps only rows whose two residents both joined, in order', () => {
+  const { plan: story } = rowsToScenario(DEFAULT_ROWS);
+  assert.deepStrictEqual(feasiblePlans(story, ['tanaka', 'sota', 'suzuki']), story);
+  assert.deepStrictEqual(feasiblePlans(story, ['sota', 'suzuki']), [story[0]]);
+  assert.deepStrictEqual(feasiblePlans(story, ['tanaka', 'sota']), [story[1], story[2]]);
+  assert.deepStrictEqual(feasiblePlans(story, ['tanaka', 'suzuki']), []);
+  assert.deepStrictEqual(feasiblePlans(story, []), []);
+  assert.deepStrictEqual(feasiblePlans(story, ['ghost', 'sota']), []);
 });

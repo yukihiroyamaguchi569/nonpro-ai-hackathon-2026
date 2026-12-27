@@ -245,7 +245,8 @@ var Town = (function () {
       });
     },
     leave(from) { people[from].hidden = true; thanked = null; },
-    celebrate() { goal = TINTS.done; allLit = true; people.forEach((p, i) => { if (p.emoji) stroll(p, HOMES_X[i % HOMES_X.length]); }); },
+    // Residents in `away` passed this time: they stay home and their house stays dark.
+    celebrate(away = []) { goal = TINTS.done; allLit = !away.length; people.forEach((p, i) => { if (p.emoji && !away.includes(i)) stroll(p, HOMES_X[i % HOMES_X.length]); }); },
     // Route endpoints sit clear of the nameplates.
     anchor(i) {
       const [x, y] = houseOf(i).label;
