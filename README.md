@@ -26,8 +26,8 @@
 
 ## リンク
 
-- スプレッドシート:
-- Apps Script:
+- スプレッドシート: https://docs.google.com/spreadsheets/d/1NiiB9uHfwoUudlgcDhlN_sIVmwwAbGWQPXWfzPQ3ZAs/edit
+- Apps Script: https://script.google.com/d/1od9it3Lu9AJK6Et9LUWv1iDW3oFudbMkAyHd-Nnf61EYat_KkNqHpgcj/edit
 - Web アプリ:
 - 発表資料:
 
