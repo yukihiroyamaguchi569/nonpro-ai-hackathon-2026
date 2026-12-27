@@ -28,7 +28,7 @@
 
 - スプレッドシート: https://docs.google.com/spreadsheets/d/1NiiB9uHfwoUudlgcDhlN_sIVmwwAbGWQPXWfzPQ3ZAs/edit
 - Apps Script: https://script.google.com/d/1od9it3Lu9AJK6Et9LUWv1iDW3oFudbMkAyHd-Nnf61EYat_KkNqHpgcj/edit
-- Web アプリ:
+- Web アプリ: https://script.google.com/macros/s/AKfycbyKGU6_ZEHz7i0Ep4YTjRQNLVZwjlFlrKE0vqNP068fEIIIh2rzbynbb7XqlGIJhFyRyQ/exec
 - 発表資料:
 
 ## 決まり

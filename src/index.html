@@ -77,7 +77,9 @@
   function place(node, p) { node.style.left = p.x + '%'; node.style.top = p.y + '%'; }
   function curve(cls, a, b, lift, stroke) {
     var y = function (p) { return (p.y * STAGE_H) / 100; };
-    var d = 'M' + a.x + ',' + y(a) + ' Q' + (a.x + b.x) / 2 + ',' + (Math.min(y(a), y(b)) - lift) + ' ' + b.x + ',' + y(b);
+    var controlY = Math.min(y(a), y(b)) - lift;
+    if (cls === 'arc') controlY = Math.max(1, (y(a) + y(b)) / 2 - lift);
+    var d = 'M' + a.x + ',' + y(a) + ' Q' + (a.x + b.x) / 2 + ',' + controlY + ' ' + b.x + ',' + y(b);
     var path = svg('path', { d: d, class: cls }, $('threads'));
     if (stroke) { path.style.stroke = stroke; path.style.color = stroke; }
     // A spark that runs along the line while it is lit.
@@ -172,7 +174,7 @@
     $('threads').textContent = $('plan').textContent = $('approvals').textContent = '';
     story.residents.forEach(function (r, i) { $('avatar-' + i).classList.remove('up'); place($('avatar-' + i), Town.roof(i)); });
     story.plan.forEach(function (p, n) {
-      curve('arc', Town.roof(order[p.from]), Town.roof(order[p.to]), 9 + n * 5);
+      curve('arc', Town.anchor(order[p.from]), Town.anchor(order[p.to]), 3 + n * 2);
       var item = el('li', '', '', $('plan'));
       item.style.animationDelay = 0.6 + n * 0.35 + 's';
       el('span', 'when', p.when, item);
@@ -209,13 +211,14 @@
     $('clock').textContent = 'お届け ' + (n + 1) + ' / ' + story.plan.length;
     $('caption').textContent = p.when + '　' + resident(p.from).emoji + ' → ' + resident(p.to).emoji + '　' + p.what;
     $('caption').hidden = false;
-    curve('arc', Town.roof(from), Town.roof(to), 9);
+    curve('arc', Town.anchor(from), Town.anchor(to), 9);
     Town.deliver(from, to, function () {
       later(function () { Town.leave(from); deliver(n + 1); }, THANKS_MS);
-    });
+    }, p.what);
   }
 
   function celebrate() {
+    $('threads').textContent = '';
     Town.celebrate();
     $('caption').hidden = true;
     $('badge').hidden = false;
