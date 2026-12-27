@@ -91,7 +91,7 @@ var Town = (function () {
     ctx.save(); ctx.translate(x, y - (moving ? Math.abs(Math.sin(p.phase)) * h * .06 : 0)); ctx.scale(p.dir, 1); ctx.rotate(moving ? Math.sin(p.phase) * .05 : 0);
     ctx.drawImage(sheet, ...r, -w / 2, -h, w, h); ctx.restore();
     if (p.cargo) {
-      labels.push({ p: [p.x, p.y + p.lane - PERSON_HEIGHT - .02], text: p.cargo, size: .029 });
+      labels.push({ p: [p.x, p.y + p.lane - PERSON_HEIGHT - .02], text: p.cargo, size: .029, top: 1 });
     } else if (p.emoji) labels.push({ p: [p.x, p.y + p.lane - PERSON_HEIGHT - .02], text: p.tag, size: .014 });
   }
   // A paper tag with slightly crooked pen lines and a small tail. `face` is drawn before the text.
@@ -143,8 +143,8 @@ var Town = (function () {
     lights();
     ctx.globalAlpha = 1 - nightness() * .3;
     if (thanked !== null) labels.splice(thanked, 1);
-    // House tags go last, so a passing resident's small tag never covers them.
-    labels.reverse().forEach(l => bubble(l.p, l.text, Math.max(10, W * l.size), '#fffdf2', '#4a3320', l.face));
+    // Small name tags go under the house tags; what a resident carries goes over them.
+    labels.reverse().sort((a, b) => (a.top || 0) - (b.top || 0)).forEach(l => bubble(l.p, l.text, Math.max(10, W * l.size), '#fffdf2', '#4a3320', l.face));
     ctx.globalAlpha = 1;
     if (thanked !== null) bubble([HOUSES[thanked].label[0], Math.max(.15, HOUSES[thanked].label[1] - .12)], '♥ ありがとう！', W * .032, '#fff4f0', '#c2255c');
   }
