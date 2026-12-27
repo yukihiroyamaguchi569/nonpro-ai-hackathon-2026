@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<style>
+  body { margin: 0; font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; color: #1f2933; background: #f4f1ea; line-height: 1.6; }
+  main { max-width: 860px; margin: 0 auto; padding: 0 16px 48px; }
+  h1 { font-size: 26px; margin: 20px 0 0; }
+  h2 { font-size: 18px; margin: 28px 0 8px; }
+  .lead { margin: 0 0 16px; color: #52606d; }
+  [hidden] { display: none !important; }
+
+  .town { position: relative; height: 230px; overflow: hidden; border-radius: 14px; }
+  .sky { position: absolute; inset: 0; transition: opacity 2s; }
+  .sky.day { background: linear-gradient(#8ec5ff, #e8f4ff); }
+  .sky.night { background: linear-gradient(#0b1437, #2b3a75); opacity: 0; }
+  .sky.morning { background: linear-gradient(#ffb48a, #ffeccf); opacity: 0; }
+  .stars { position: absolute; inset: 0; opacity: 0; transition: opacity 2s;
+    background-image: radial-gradient(#fff 1px, transparent 1.5px), radial-gradient(#fff 1px, transparent 1.5px);
+    background-size: 90px 70px, 130px 110px; background-position: 10px 12px, 60px 40px; }
+  body.night .sky.night, body.night .stars, body.morning .sky.morning { opacity: 1; }
+  .orb { position: absolute; top: 14px; right: 26px; font-size: 40px; }
+  .clock { position: absolute; top: 14px; left: 18px; padding: 2px 12px; border-radius: 999px; background: rgba(255,255,255,.85); font-weight: bold; }
+  .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: #7fa86b; }
+  .houses { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; justify-content: space-around; align-items: flex-end; }
+  .house { width: 130px; text-align: center; transition: filter 2s; }
+  body.night .house { filter: brightness(.5); }
+  .roof { width: 0; margin: 0 auto; border-left: 65px solid transparent; border-right: 65px solid transparent; border-bottom: 42px solid #b5523b; }
+  .wall { height: 62px; margin: 0 8px; background: #f3e3c3; display: flex; justify-content: space-evenly; align-items: center; }
+  .win { width: 24px; height: 24px; background: #9db4c8; border: 2px solid #6b4f3a; transition: background 1s, box-shadow 1s; }
+  .house.lit { filter: none; }
+  .house.lit .win { background: #ffd84d; box-shadow: 0 0 18px 6px rgba(255,216,77,.85); }
+  .house .name { margin: 0 8px; font-size: 12px; background: rgba(255,255,255,.9); }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .card { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .card .who { font-weight: bold; font-size: 17px; }
+  .card .voice { margin: 6px 0; padding: 6px 10px; background: #f0f4f8; border-radius: 10px; font-size: 14px; }
+  .card dl { margin: 0; font-size: 14px; }
+  .card dt { color: #829ab1; font-size: 12px; margin-top: 6px; }
+  .card dd { margin: 0; }
+
+  button { font: inherit; font-size: 16px; padding: 10px 20px; border: 0; border-radius: 999px; background: #1d3a8a; color: #fff; cursor: pointer; }
+  button.sub { background: #e4e7eb; color: #1f2933; }
+  button:disabled { opacity: .45; cursor: default; }
+  .actions { margin: 20px 0; text-align: center; }
+  .card .choice { margin-top: 12px; display: flex; gap: 8px; }
+  .card .choice button { font-size: 14px; padding: 6px 14px; }
+  .card.joined { outline: 3px solid #ffd84d; }
+  .card.passed { opacity: .6; }
+
+  #chat { background: #0f1a3c; color: #fff; border-radius: 14px; padding: 8px 16px; min-height: 90px; }
+  .msg { display: flex; gap: 10px; margin: 12px 0; animation: pop .4s; }
+  .msg .avatar { font-size: 28px; line-height: 1.2; }
+  .msg .from { font-size: 12px; opacity: .7; }
+  .msg .text { display: inline-block; background: #27397a; border-radius: 4px 14px 14px 14px; padding: 6px 12px; }
+  .msg.system { justify-content: center; font-size: 13px; opacity: .85; }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px); } }
+
+  #map { width: 100%; background: #fff; border-radius: 14px; }
+  #result { font-size: 18px; font-weight: bold; text-align: center; min-height: 1.6em; }
+  #note { color: #829ab1; font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ご近所分身会議</h1>
+  <p class="lead">あなたが寝ている間に、街が助け合っていた。── 2030年、頼むのが苦手な人のかわりに、AI の分身が夜のうちに相談します。</p>
+
+  <div class="town">
+    <div class="sky day"></div><div class="sky night"></div><div class="sky morning"></div><div class="stars"></div>
+    <div class="clock" id="clock"></div><div class="orb" id="orb"></div>
+    <div class="houses" id="houses"></div><div class="ground"></div>
+  </div>
+
+  <h2>この街の 3 人（すべて架空の人物です）</h2>
+  <div class="cards" id="residents"></div>
+
+  <div class="actions"><button id="sleep" disabled>🌙 街を眠らせる</button></div>
+
+  <section id="night" hidden>
+    <h2>夜の分身会議</h2>
+    <div id="chat"></div>
+  </section>
+
+  <section id="morning" hidden>
+    <h2>朝、本人に届くのはこれだけ</h2>
+    <svg id="map" viewBox="0 0 600 330"></svg>
+    <p class="lead">会議の中身を読んでから、参加するか決められます。見送ってもかまいません。</p>
+    <div class="cards" id="approvals"></div>
+    <p id="result"></p>
+    <div class="actions"><button id="again" class="sub">もう一度、昼に戻す</button></div>
+  </section>
+  <p id="note"></p>
+</main>
+
+<script>
+  var MESSAGE_MS = 1700;
+  var SVG = 'http://www.w3.org/2000/svg';
+  var story = null, timer = null, choice = {};
+  var $ = function (id) { return document.getElementById(id); };
+
+  // All text goes through textContent, so sheet content is never read as HTML.
+  function el(tag, cls, text, parent) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  function svg(tag, attrs, parent, text) {
+    var node = document.createElementNS(SVG, tag);
+    Object.keys(attrs).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+    if (text) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  function resident(id) { return story.residents.filter(function (r) { return r.id === id; })[0]; }
+  function setScene(scene, clock, orb) {
+    document.body.className = scene;
+    $('clock').textContent = clock;
+    $('orb').textContent = orb;
+  }
+
+  function renderDay() {
+    clearTimeout(timer);
+    choice = {};
+    setScene('', '2030年 ある日の夜 22:00', '🌇');
+    $('houses').textContent = $('residents').textContent = $('chat').textContent = $('result').textContent = '';
+    $('night').hidden = $('morning').hidden = true;
+    $('sleep').disabled = false;
+    story.residents.forEach(function (r) {
+      var house = el('div', 'house', '', $('houses'));
+      house.id = 'house-' + r.id;
+      el('div', 'roof', '', house);
+      var wall = el('div', 'wall', '', house);
+      el('div', 'win', '', wall); el('div', 'win', '', wall);
+      el('div', 'name', r.emoji + ' ' + r.name, house);
+      var card = el('div', 'card', '', $('residents'));
+      el('div', 'who', r.emoji + ' ' + r.name, card);
+      el('div', 'voice', '「' + r.voice + '」', card);
+      var list = el('dl', '', '', card);
+      el('dt', '', '困りごと', list); el('dd', '', r.need, list);
+      el('dt', '', 'できること', list); el('dd', '', r.offer, list);
+    });
+  }
+
+  function startNight() {
+    $('sleep').disabled = true;
+    setScene('night', '深夜', '🌙');
+    $('night').hidden = false;
+    $('night').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var index = 0;
+    (function next() {
+      if (index >= story.talk.length) { timer = setTimeout(startMorning, MESSAGE_MS); return; }
+      var line = story.talk[index++];
+      var who = resident(line.speaker);
+      var row = el('div', who ? 'msg' : 'msg system', who ? '' : line.text, $('chat'));
+      if (who) {
+        el('div', 'avatar', who.emoji, row);
+        var body = el('div', '', '', row);
+        el('div', 'from', who.name + ' の分身', body);
+        el('div', 'text', line.text, body);
+      }
+      row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      timer = setTimeout(next, MESSAGE_MS);
+    })();
+  }
+
+  function startMorning() {
+    setScene('morning', '翌朝 6:00', '🌅');
+    drawMap();
+    $('approvals').textContent = '';
+    story.residents.forEach(function (r) {
+      var card = el('div', 'card', '', $('approvals'));
+      card.id = 'approval-' + r.id;
+      el('div', 'who', r.emoji + ' ' + r.name, card);
+      var list = el('dl', '', '', card);
+      story.plan.forEach(function (p) {
+        if (p.from === r.id) { el('dt', '', 'あなたがすること', list); el('dd', '', resident(p.to).name + ' に: ' + p.what + '（' + p.when + '）', list); }
+        if (p.to === r.id) { el('dt', '', 'してもらうこと', list); el('dd', '', resident(p.from).name + ' から: ' + p.what + '（' + p.when + '）', list); }
+      });
+      var buttons = el('div', 'choice', '', card);
+      el('button', '', '参加する', buttons).onclick = function () { decide(r.id, true); };
+      el('button', 'sub', '今回は見送る', buttons).onclick = function () { decide(r.id, false); };
+    });
+    $('morning').hidden = false;
+    $('morning').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function decide(id, joined) {
+    choice[id] = joined;
+    $('house-' + id).className = joined ? 'house lit' : 'house';
+    $('approval-' + id).className = 'card ' + (joined ? 'joined' : 'passed');
+    var passed = story.residents.filter(function (r) { return choice[r.id] === false; });
+    var all = story.residents.every(function (r) { return choice[r.id] === true; });
+    $('result').textContent = passed.length
+      ? passed[0].name + ' は見送りました。分身たちは今夜、別の案を相談します'
+      : all ? '🤝 全員が参加。明日、この街がすこしやさしくなります' : '';
+  }
+
+  // Residents sit on a circle; each plan row becomes an arrow between two of them.
+  function drawMap() {
+    var map = $('map');
+    map.textContent = '';
+    var defs = svg('defs', {}, map);
+    var marker = svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' }, defs);
+    svg('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#e07a3f' }, marker);
+    var at = {};
+    story.residents.forEach(function (r, i) {
+      var angle = -Math.PI / 2 + (2 * Math.PI * i) / story.residents.length;
+      at[r.id] = { x: 300 + 190 * Math.cos(angle), y: 170 + 110 * Math.sin(angle) };
+    });
+    story.plan.forEach(function (p) {
+      var a = at[p.from], b = at[p.to];
+      var dx = b.x - a.x, dy = b.y - a.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
+      var ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+      // Shift sideways so that two arrows between the same pair do not overlap.
+      svg('line', { x1: a.x + ux * 40 + nx * 12, y1: a.y + uy * 40 + ny * 12, x2: b.x - ux * 44 + nx * 12, y2: b.y - uy * 44 + ny * 12,
+        stroke: '#e07a3f', 'stroke-width': 3, 'marker-end': 'url(#arrow)' }, map);
+      svg('text', { x: (a.x + b.x) / 2 + nx * 30, y: (a.y + b.y) / 2 + ny * 30 + 4, 'text-anchor': 'middle', 'font-size': 13,
+        fill: '#1f2933', stroke: '#fff', 'stroke-width': 4, 'paint-order': 'stroke' }, map, p.what);
+    });
+    story.residents.forEach(function (r) {
+      var p = at[r.id];
+      svg('circle', { cx: p.x, cy: p.y, r: 32, fill: '#fff7e0', stroke: '#e0b84d', 'stroke-width': 3 }, map);
+      svg('text', { x: p.x, y: p.y + 10, 'text-anchor': 'middle', 'font-size': 28 }, map, r.emoji);
+      svg('text', { x: p.x, y: p.y + 52, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 'bold' }, map, r.name);
+    });
+  }
+
+  $('sleep').onclick = startNight;
+  $('again').onclick = function () { renderDay(); window.scrollTo(0, 0); };
+
+  google.script.run
+    .withSuccessHandler(function (result) {
+      story = result.scenario;
+      $('note').textContent = result.source === 'sheet' ? '台本はスプレッドシートから読んでいます' : '見本の台本で動いています';
+      renderDay();
+    })
+    .withFailureHandler(function (error) { $('note').textContent = '読み込めませんでした: ' + error.message; })
+    .getScenario();
+</script>
+</body>
+</html>

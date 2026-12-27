@@ -1,3 +1,9 @@
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('index')
+    .setTitle('ご近所分身会議')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
 // Reads the story from the sheets. Falls back to the built-in story so the demo never stops.
 function getScenario() {
   try {
