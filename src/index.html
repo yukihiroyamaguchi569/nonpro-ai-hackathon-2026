@@ -218,7 +218,8 @@
     if (n === story.plan.length) return celebrate();
     var p = story.plan[n], from = order[p.from], to = order[p.to];
     $('clock').textContent = 'お届け ' + (n + 1) + ' / ' + story.plan.length;
-    $('caption').textContent = p.when + '　' + resident(p.from).emoji + ' → ' + resident(p.to).emoji + '　' + p.what;
+    $('caption').textContent = p.when + '　';
+    $('caption').append(icon(resident(p.from), FACE_PICTURES), ' → ', icon(resident(p.to), FACE_PICTURES), '　' + p.what);
     $('caption').hidden = false;
     curve('arc', Town.anchor(from), Town.anchor(to), 9);
     Town.deliver(from, to, function () {
