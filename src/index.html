@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<style>
+  body { font-family: sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; color: #1f2933; line-height: 1.7; }
+  h1 { font-size: 24px; margin-bottom: 4px; }
+  .lead { color: #52606d; margin-top: 0; }
+  textarea { width: 100%; box-sizing: border-box; font: 14px/1.5 monospace; padding: 10px; border: 1px solid #9aa5b1; border-radius: 6px; }
+  button { font-size: 16px; padding: 10px 18px; border: 0; border-radius: 6px; background: #1d4ed8; color: #fff; cursor: pointer; }
+  button.sub { background: #e4e7eb; color: #1f2933; }
+  button:disabled { opacity: .5; cursor: default; }
+  .mail { border: 1px solid #cbd2d9; border-radius: 8px; padding: 16px; margin: 20px 0; background: #f8fafc; }
+  .mail .from { color: #52606d; font-size: 13px; }
+  .mail .subject { font-weight: bold; margin: 4px 0 8px; }
+  .mail .body, #handover { white-space: pre-wrap; }
+  .q { margin: 16px 0; }
+  .q .reason { color: #52606d; font-size: 13px; }
+  #status { color: #b91c1c; min-height: 1.7em; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>2030年の後任からのメール</h1>
+<p class="lead">自作のコードや手順を貼ると、2030年にそれを引き継いだ人から質問が届きます。答えると、引き継ぎ書になります。</p>
+
+<section id="step1">
+  <textarea id="code" rows="12" placeholder="GAS のコードや、業務の手順を貼ってください"></textarea>
+  <p>
+    <button id="send">2030年に引き継ぐ</button>
+    <button id="sample" class="sub">見本を入れる</button>
+  </p>
+</section>
+
+<p id="status"></p>
+
+<section id="step2" hidden>
+  <div class="mail">
+    <div class="from">差出人: 2030年の後任</div>
+    <div class="subject" id="mailSubject"></div>
+    <div class="body" id="mailBody"></div>
+  </div>
+  <div id="questions"></div>
+  <p><button id="answer">答えて、引き継ぎ書を作る</button></p>
+</section>
+
+<section id="step3" hidden>
+  <div class="mail">
+    <div class="from">差出人: 2030年の後任</div>
+    <div class="subject" id="thanksSubject"></div>
+    <div class="body" id="thanksBody"></div>
+  </div>
+  <h2>引き継ぎ書</h2>
+  <p><a id="docLink" target="_blank" rel="noopener" hidden>Google ドキュメントで開く</a></p>
+  <div id="handover"></div>
+</section>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var questions = [];
+
+  function busy(message, buttons, on) {
+    $('status').style.color = '#52606d';
+    $('status').textContent = on ? message : '';
+    buttons.forEach(function (b) { b.disabled = on; });
+  }
+
+  function fail(buttons) {
+    return function (error) {
+      buttons.forEach(function (b) { b.disabled = false; });
+      $('status').style.color = '#b91c1c';
+      $('status').textContent = 'うまくいきませんでした: ' + error.message;
+    };
+  }
+
+  $('sample').onclick = function () {
+    var buttons = [$('sample')];
+    busy('見本を読み込んでいます…', buttons, true);
+    google.script.run
+      .withSuccessHandler(function (code) { busy('', buttons, false); $('code').value = code; })
+      .withFailureHandler(fail(buttons))
+      .loadSample();
+  };
+
+  $('send').onclick = function () {
+    var buttons = [$('send'), $('sample')];
+    busy('2030年に送っています…', buttons, true);
+    google.script.run
+      .withSuccessHandler(function (result) {
+        busy('', buttons, false);
+        questions = result.questions;
+        $('mailSubject').textContent = result.subject;
+        $('mailBody').textContent = result.body;
+        var box = $('questions');
+        box.textContent = '';
+        questions.forEach(function (item) {
+          var div = document.createElement('div');
+          div.className = 'q';
+          var label = document.createElement('div');
+          label.textContent = item.question;
+          var reason = document.createElement('div');
+          reason.className = 'reason';
+          reason.textContent = item.reason;
+          var input = document.createElement('textarea');
+          input.rows = 2;
+          div.appendChild(label);
+          div.appendChild(reason);
+          div.appendChild(input);
+          box.appendChild(div);
+        });
+        $('step2').hidden = false;
+        $('step3').hidden = true;
+      })
+      .withFailureHandler(fail(buttons))
+      .startHandover($('code').value);
+  };
+
+  $('answer').onclick = function () {
+    var buttons = [$('answer')];
+    var inputs = $('questions').querySelectorAll('textarea');
+    var answers = questions.map(function (item, i) {
+      return { question: item.question, answer: inputs[i].value };
+    });
+    busy('2030年に返事を送っています…', buttons, true);
+    google.script.run
+      .withSuccessHandler(function (result) {
+        busy('', buttons, false);
+        $('thanksSubject').textContent = result.subject;
+        $('thanksBody').textContent = result.body;
+        $('handover').textContent = result.handover;
+        // Only link to a real https URL returned by the server.
+        var ok = /^https:\/\//.test(result.url || '');
+        $('docLink').hidden = !ok;
+        if (ok) $('docLink').href = result.url;
+        $('step3').hidden = false;
+      })
+      .withFailureHandler(fail(buttons))
+      .finishHandover($('code').value, answers);
+  };
+</script>
+</body>
+</html>
