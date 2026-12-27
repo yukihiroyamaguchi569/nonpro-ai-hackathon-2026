@@ -43,14 +43,14 @@
     </section>
   </div>
 </div>
-<p id="note"></p>
+<p id="note"><label class="pick paper">台本 <select id="preset" disabled></select></label> <span id="source"></span></p>
 
 <?!= HtmlService.createHtmlOutputFromFile('assets').getContent() ?>
 <?!= HtmlService.createHtmlOutputFromFile('town').getContent() ?>
 <script>
   var MESSAGE_MS = 2400, TYPE_MS = 32, STAGE_H = 56.25, RING = { y: 25.5, rx: 26, ry: 5.5 }, SLEEP_MS = 3400, THANKS_MS = 1900, SVG = 'http://www.w3.org/2000/svg';
   var COLORS = ['#4dd0e1', '#b388ff', '#ffb74d', '#ff8a80', '#a5d6a7'];
-  var story = null, timers = [], typing = null, choice = {}, order = {};
+  var story = null, shop = true, loadedKey = '', timers = [], typing = null, choice = {}, order = {};
   var $ = function (id) { return document.getElementById(id); };
 
   // All text goes through textContent, so sheet content is never read as HTML.
@@ -223,7 +223,7 @@
     curve('arc', Town.anchor(from), Town.anchor(to), 9);
     Town.deliver(from, to, function () {
       later(function () { Town.leave(from); deliver(n + 1); }, THANKS_MS);
-    }, p.what);
+    }, p.what, shop);
   }
 
   function celebrate() {
@@ -239,14 +239,32 @@
 
   $('sleep').onclick = startNight;
   $('again').onclick = renderEvening;
-  google.script.run
-    .withSuccessHandler(function (result) {
-      story = result.scenario;
-      $('note').textContent = result.source === 'sheet' ? '台本はスプレッドシートから読んでいます' : '見本の台本で動いています';
-      renderEvening();
-    })
-    .withFailureHandler(function (error) { $('note').textContent = '読み込めませんでした: ' + error.message; })
-    .getScenario();
+  $('preset').onchange = function () { load($('preset').value); };
+
+  // Plays the picked story from the evening. An empty key means the spreadsheet.
+  function load(key) {
+    if (story) renderEvening();
+    $('sleep').disabled = $('preset').disabled = true;
+    $('source').textContent = '台本を読み込んでいます…';
+    google.script.run
+      .withSuccessHandler(function (result) {
+        story = result.scenario; shop = result.shop; loadedKey = key; order = {};
+        if (!$('preset').options.length) {
+          [{ key: '', title: 'スプレッドシートの台本' }].concat(result.presets).forEach(function (p) { el('option', '', p.title, $('preset')).value = p.key; });
+        }
+        $('preset').disabled = false;
+        $('source').textContent = { sheet: '台本はスプレッドシートから読んでいます', preset: 'アプリに入っている台本です' }[result.source] || '見本の台本で動いています';
+        renderEvening();
+      })
+      .withFailureHandler(function (error) {
+        $('source').textContent = '読み込めませんでした: ' + error.message;
+        if (!story) return;
+        $('preset').value = loadedKey;
+        $('sleep').disabled = $('preset').disabled = false;
+      })
+      .getScenario(key);
+  }
+  load('');
 </script>
 </body>
 </html>

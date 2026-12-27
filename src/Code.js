@@ -4,18 +4,22 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-// Reads the story from the sheets. Falls back to the built-in story so the demo never stops.
-function getScenario() {
+// Returns the preset named by `key`. Without a known key, reads the story from the sheets,
+// and falls back to the built-in story so the demo never stops.
+function getScenario(key) {
+  const presets = presetChoices();
+  const preset = findPreset(key);
+  if (preset) return { scenario: rowsToScenario(presetToRows(preset)), source: 'preset', shop: preset.shop, presets: presets };
   try {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
     const rows = {};
-    Object.keys(SHEETS).forEach(function (key) {
-      rows[key] = readRows(spreadsheet, key);
+    Object.keys(SHEETS).forEach(function (name) {
+      rows[name] = readRows(spreadsheet, name);
     });
-    return { scenario: rowsToScenario(rows), source: 'sheet' };
+    return { scenario: rowsToScenario(rows), source: 'sheet', shop: true, presets: presets };
   } catch (error) {
     console.error(error);
-    return { scenario: rowsToScenario(DEFAULT_ROWS), source: 'default' };
+    return { scenario: rowsToScenario(DEFAULT_ROWS), source: 'default', shop: true, presets: presets };
   }
 }
 

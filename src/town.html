@@ -213,20 +213,21 @@ var Town = (function () {
     glow(i) { glowing = i; },
     light(i, on) { if (on) lit.add(i); else lit.delete(i); },
     // Resident `from` walks to the house of `to`, who then says thank you.
-    deliver(from, to, done, what = "") {
+    // With `shop`, the errand stops at the supermarket and goods are shown; otherwise it is a plain walk.
+    deliver(from, to, done, what = "", shop = true) {
       const p = people[from], start = p.house.door, end = houseOf(to).door;
       thanked = null; [p.x, p.y] = start; p.hidden = false;
-      const vegetables = p.hasVegetables;
+      const vegetables = p.hasVegetables, greens = /野菜|キャベツ/.test(what), errand = shop && /牛乳|買い出し/.test(what), goods = what.includes('牛乳') ? '🥛' : '🛍️';
       const arrive = () => {
-        if (what.includes('野菜')) people[to].hasVegetables = true;
-        if (what.includes('牛乳')) p.hasVegetables = false;
+        if (greens) people[to].hasVegetables = true;
+        if (errand) p.hasVegetables = false;
         thanked = to % HOUSES.length;
         p.cargo = null;
         done();
       };
       const route = (a, b) => [streetAt(a[0]), ...along(a[0], b[0]), b];
-      if (!what.includes('牛乳')) {
-        p.cargo = what.includes('野菜') ? '🥕🥬' : what.includes('英会話') ? '📖' : '📦';
+      if (!errand) {
+        p.cargo = !shop ? null : greens ? '🥕🥬' : what.includes('英会話') ? '📖' : what.includes('ごはん') ? '🍲' : '📦';
         walk(p, route(start, end), DELIVERY_SECONDS, arrive);
         return;
       }
@@ -235,7 +236,7 @@ var Town = (function () {
         p.cargo = '🛒 買い物中';
         p.pause = 1;
         p.resume = () => {
-          p.cargo = vegetables ? '🥛🥬' : '🥛';
+          p.cargo = vegetables ? goods + '🥬' : goods;
           walk(p, route(MARKET_DOOR, end), DELIVERY_SECONDS * .4, arrive);
         };
       });
